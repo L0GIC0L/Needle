@@ -39,6 +39,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          # The standard disk needs 7.4 GB free, which GitHub's machines do not always have; the emulator then never starts.
+          disk-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash scripts/qa/emulator-qa.sh app/build/outputs/apk/release/app-release.apk android-qa-output
 
