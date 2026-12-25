@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A phonograph: a flower horn over a cylinder on its box. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFB870" android:pathData="M31,69 H70 A4,4 0 0 1 74,73 V78 A4,4 0 0 1 70,82 H31 A4,4 0 0 1 27,78 V73 A4,4 0 0 1 31,69 Z" />
+    <path android:fillColor="#FFDCBE" android:pathData="M36,53 H57 A4,4 0 0 1 61,57 V62 A4,4 0 0 1 57,66 H36 A4,4 0 0 1 32,62 V57 A4,4 0 0 1 36,53 Z" />
+    <path android:fillColor="#FFB870" android:pathData="M45,51 C54,50 57,44 58,30 C66,27 80,40 80,52 C69,50 60,51 50,55 Z" />
+    <path android:strokeColor="#FFF1E4" android:strokeWidth="3" android:strokeLineCap="round" android:pathData="M58,30 C67,29 79,41 80,52" />
+</vector>

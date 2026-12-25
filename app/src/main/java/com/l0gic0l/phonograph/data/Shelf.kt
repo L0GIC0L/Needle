@@ -1,0 +1,104 @@
+package com.l0gic0l.phonograph.data
+
+import com.l0gic0l.phonograph.core.Medium
+import com.l0gic0l.phonograph.core.RATE
+import com.l0gic0l.phonograph.core.Tune
+import com.l0gic0l.phonograph.core.Wav
+import com.l0gic0l.phonograph.core.hills
+import com.l0gic0l.phonograph.core.outline
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.UUID
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+/** A recording on the shelf. What was heard is kept clean in a file; [medium] is only what it was last put on. */
+@Serializable
+data class Recording(
+    val id: String,
+    val name: String,
+    /** Milliseconds since 1970, or 0 for the tunes that came with the app. */
+    val madeAt: Long,
+    val medium: String,
+    val seconds: Double,
+    val outline: List<Int>,
+    /** How often it was played on each medium since it was last cut afresh. */
+    val plays: Map<String, Int> = emptyMap(),
+) {
+    fun playsOn(m: Medium) = plays[m.id] ?: 0
+}
+
+private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+
+/** Writes a file in one move, so that a phone that dies meanwhile leaves the old one whole. */
+private fun File.replaceWith(text: String) {
+    parentFile?.mkdirs()
+    val next = File(parentFile, "$name.new")
+    next.writeText(text)
+    Files.move(next.toPath(), toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+}
+
+/** The recordings on disk: a list, and one WAV file for each. Not for the main thread. */
+class Shelf(private val folder: File) {
+    private val list = File(folder, "shelf.json")
+
+    /** Puts the app's own tunes there the first time. */
+    @Synchronized
+    fun open(): List<Recording> {
+        folder.mkdirs()
+        if (!list.exists()) save(Tune.entries.map { add(it.samples(), it.title, it.medium, 0) })
+        val known = try {
+            json.decodeFromString<List<Recording>>(list.readText())
+        } catch (_: SerializationException) {
+            // A list that cannot be read is set aside, and the sound files are listed anew.
+            list.renameTo(File(folder, "shelf.broken.json"))
+            emptyList()
+        }
+        val found = known.filter { fileOf(it.id).exists() }
+        val lost = folder.listFiles { f -> f.extension == "wav" }.orEmpty().filter { f -> known.none { it.id == f.nameWithoutExtension } }.sortedByDescending { it.lastModified() }
+        val all = lost.mapNotNull(::recover) + found
+        if (all != known) save(all)
+        return all
+    }
+
+    private fun recover(file: File): Recording? = try {
+        val samples = Wav.read(file)
+        Recording(file.nameWithoutExtension, "Recovered recording", file.lastModified(), Medium.BROWN_WAX.id, samples.size.toDouble() / RATE, outline(hills(samples)))
+    } catch (_: IOException) {
+        null
+    }
+
+    /** Writes the sound; the caller adds the result to the list and saves that. */
+    fun add(samples: ShortArray, name: String, medium: Medium, madeAt: Long): Recording {
+        folder.mkdirs()
+        val id = UUID.randomUUID().toString()
+        Wav.write(fileOf(id), samples)
+        return Recording(id, name, madeAt, medium.id, samples.size.toDouble() / RATE, outline(hills(samples)))
+    }
+
+    @Synchronized
+    fun save(all: List<Recording>) = list.replaceWith(json.encodeToString(all))
+
+    fun samples(id: String): ShortArray = Wav.read(fileOf(id))
+
+    fun delete(id: String) { fileOf(id).delete() }
+
+    private fun fileOf(id: String) = File(folder, "$id.wav")
+}
+
+/** The settings on disk. */
+class PrefsFile(private val file: File) {
+    fun load(): UiPrefs = try {
+        if (file.exists()) json.decodeFromString(file.readText()) else UiPrefs()
+    } catch (_: SerializationException) {
+        UiPrefs()
+    } catch (_: IOException) {
+        UiPrefs()
+    }
+
+    fun save(prefs: UiPrefs) = file.replaceWith(json.encodeToString(prefs))
+}

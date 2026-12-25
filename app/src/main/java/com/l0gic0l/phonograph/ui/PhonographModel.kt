@@ -1,0 +1,394 @@
+package com.l0gic0l.phonograph.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.l0gic0l.phonograph.audio.Ear
+import com.l0gic0l.phonograph.audio.Mouth
+import com.l0gic0l.phonograph.core.Medium
+import com.l0gic0l.phonograph.core.RATE
+import com.l0gic0l.phonograph.core.STEP
+import com.l0gic0l.phonograph.core.Stylus
+import com.l0gic0l.phonograph.core.Wav
+import com.l0gic0l.phonograph.core.fillGroove
+import com.l0gic0l.phonograph.core.hills
+import com.l0gic0l.phonograph.core.peak
+import com.l0gic0l.phonograph.data.Idea
+import com.l0gic0l.phonograph.data.PrefsFile
+import com.l0gic0l.phonograph.data.Recording
+import com.l0gic0l.phonograph.data.Shelf
+import com.l0gic0l.phonograph.data.UiPrefs
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+enum class Doing { NOTHING, RECORDING, PLAYING }
+
+/** A line for the bar at the bottom, with something to [undo] if there is. */
+class Message(val text: String, val undo: (() -> Unit)? = null)
+
+/** Everything the screens show and do. State is written on the main thread, except [place], [level] and [speed], which the sound sets as it goes. */
+class PhonographModel(
+    private val folder: File,
+    private val shared: File,
+    private val ear: Ear,
+    private val mouth: Mouth,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val now: () -> Long = System::currentTimeMillis,
+) : ViewModel() {
+    private val shelf = Shelf(File(folder, "shelf"))
+    private val prefsFile = PrefsFile(File(folder, "settings.json"))
+    private val disk = Mutex()
+
+    var prefs by mutableStateOf(prefsFile.load())
+        private set
+    var medium by mutableStateOf(Medium.TINFOIL)
+        private set
+    var recordings by mutableStateOf<List<Recording>>(emptyList())
+        private set
+    var current by mutableStateOf<Recording?>(null)
+        private set
+    var doing by mutableStateOf(Doing.NOTHING)
+        private set
+
+    /** The hills of the groove under the needle, one for every [STEP] samples. */
+    var groove by mutableStateOf(FloatArray(0))
+        private set
+
+    /** How far along the needle is, in seconds. */
+    var place by mutableDoubleStateOf(0.0)
+        private set
+
+    /** Loudness of this moment, 0 to 1. */
+    var level by mutableFloatStateOf(0f)
+        private set
+
+    /** How fast the drum turns, 1 being right and less than 0 backwards. */
+    var speed by mutableFloatStateOf(0f)
+        private set
+
+    /** What the governor is set to. */
+    var governor by mutableFloatStateOf(1f)
+        private set
+    var backwards by mutableStateOf(false)
+        private set
+
+    /** What Edison would have you say, while an idea is being tried. */
+    var idea by mutableStateOf<Idea?>(null)
+        private set
+
+    private val said = Channel<Message>(Channel.BUFFERED)
+    val messages = said.receiveAsFlow()
+
+    /** The speed a finger gives the drum, or null while the motor has it. */
+    @Volatile private var hand: Float? = null
+    private var samples = ShortArray(0)
+    private var job: Job? = null
+    @Volatile private var stylus: Stylus? = null
+    @Volatile private var stopping = false
+
+    init {
+        viewModelScope.launch {
+            val all = withDisk { shelf.open() } ?: return@launch
+            recordings = all
+            if (current == null) all.firstOrNull()?.let { load(it) }
+        }
+    }
+
+    private suspend fun <T> withDisk(work: () -> T): T? = try {
+        disk.withLock { withContext(io) { work() } }
+    } catch (_: IOException) {
+        said.trySend(Message("The phone's storage could not be used. Is it full?"))
+        null
+    }
+
+    private fun keepList() {
+        val all = recordings
+        viewModelScope.launch { withDisk { shelf.save(all) } }
+    }
+
+    fun update(next: UiPrefs) {
+        prefs = next
+        viewModelScope.launch { withDisk { prefsFile.save(prefs) } }
+    }
+
+    /** Puts the same recording on another medium. While it plays, the sound changes under the needle. */
+    fun pick(next: Medium) {
+        if (doing == Doing.RECORDING || next == medium) return
+        medium = next
+        val old = stylus
+        if (doing == Doing.PLAYING && old != null) stylus = needle(old.position)
+        change(current?.id) { it.copy(medium = next.id) }
+    }
+
+    private fun needle(at: Double) = Stylus(samples, medium, if (prefs.wear) current?.playsOn(medium) ?: 0 else 0, prefs.surface.amount, at)
+
+    private fun change(id: String?, how: (Recording) -> Recording) {
+        val old = recordings.firstOrNull { it.id == id } ?: return
+        val new = how(old)
+        if (new == old) return
+        recordings = recordings.map { if (it.id == id) new else it }
+        if (current?.id == id) current = new
+        keepList()
+    }
+
+    private suspend fun load(r: Recording) {
+        val sound = withDisk { shelf.samples(r.id) } ?: return
+        samples = sound
+        groove = hills(sound)
+        current = r
+        medium = Medium.of(r.medium)
+        place = 0.0
+    }
+
+    /** Takes a recording from the shelf, and plays it if asked to. */
+    fun take(r: Recording, play: Boolean) {
+        if (doing == Doing.RECORDING) return
+        val before = job
+        job = viewModelScope.launch {
+            before?.cancel(); before?.join()
+            if (current?.id != r.id) load(r)
+            if (play && current?.id == r.id) { place = 0.0; playNow() }
+        }
+    }
+
+    fun togglePlay() {
+        when (doing) {
+            Doing.RECORDING -> return
+            Doing.PLAYING -> stop()
+            Doing.NOTHING -> play()
+        }
+    }
+
+    private fun play() {
+        if (samples.isEmpty() || job?.isActive == true) return
+        job = viewModelScope.launch { playNow() }
+    }
+
+    private suspend fun playNow() {
+        val length = minOf(samples.size.toDouble() / RATE, medium.seconds.toDouble())
+        // From the end it goes on at the other end.
+        val from = if (backwards) (if (place <= 0.05) length else place) else (if (place >= length - 0.05) 0.0 else place)
+        place = from
+        stylus = needle(from * RATE)
+        stopping = false
+        doing = Doing.PLAYING
+        var heard = 0.0
+        try {
+            mouth.speak(onSilenced = ::stop) { block ->
+                val s = stylus ?: return@speak false
+                val target = hand ?: if (stopping) 0f else governor * if (backwards) -1 else 1
+                s.read(block, target.toDouble())
+                heard += kotlin.math.abs(s.speed) * block.size / RATE
+                Snapshot.withMutableSnapshot {
+                    place = s.position / RATE
+                    level = peak(block, 0, block.size)
+                    speed = s.speed.toFloat()
+                }
+                !(stopping && s.speed == 0.0) && !(hand == null && s.atEnd(target.toDouble()))
+            }
+        } catch (_: IOException) {
+            said.trySend(Message("The loudspeaker cannot be used right now"))
+        } finally {
+            rest()
+        }
+        // More than half of it heard counts as a play.
+        if (prefs.wear && heard > length / 2) change(current?.id) { it.copy(plays = it.plays + (medium.id to it.playsOn(medium) + 1)) }
+        if (!stopping && samples.size > medium.seconds.toLong() * RATE && place >= medium.seconds - 0.1) said.trySend(Message("${medium.label} holds no more than ${lengthOf(medium.seconds)}"))
+    }
+
+    private fun rest() {
+        stylus = null
+        hand = null
+        doing = Doing.NOTHING
+        level = 0f
+        speed = 0f
+    }
+
+    /** Lets the drum run down, or ends a recording and keeps it. */
+    fun stop() { stopping = true }
+
+    fun turnRound() { backwards = !backwards }
+
+    fun govern(to: Float) { governor = to }
+
+    /** A finger turns the drum at [by] times the right speed; null lets go. It starts to play if nothing did. */
+    fun crank(by: Float?) {
+        if (doing == Doing.RECORDING) return
+        if (doing == Doing.NOTHING) {
+            if (by == null || samples.isEmpty()) return
+            play()
+        }
+        hand = by?.coerceIn(-3f, 3f)
+    }
+
+    /** Puts the needle somewhere else, [to] being a part of the whole. */
+    fun seek(to: Float) {
+        if (doing == Doing.RECORDING) return
+        val at = to.coerceIn(0f, 1f) * minOf(samples.size.toDouble() / RATE, medium.seconds.toDouble())
+        place = at
+        stylus?.moveTo(at * RATE)
+    }
+
+    val length: Double get() = if (doing == Doing.RECORDING) place else minOf(current?.seconds ?: 0.0, medium.seconds.toDouble())
+
+    fun tryIdea(i: Idea) {
+        if (doing == Doing.RECORDING) return
+        stop()
+        idea = i
+        medium = i.medium
+    }
+
+    fun forgetIdea() { idea = null }
+
+    /** Records until the medium is full or [stop] is called. The permission must have been given. */
+    fun record() {
+        if (doing == Doing.RECORDING) return
+        val before = job
+        val on = medium
+        val asked = idea
+        job = viewModelScope.launch {
+            before?.cancel(); before?.join()
+            medium = on
+            stopping = false
+            doing = Doing.RECORDING
+            val most = on.seconds * RATE
+            // The hills are shown while they are cut, in steps the drawing can keep up with.
+            var taken = ShortArray(10 * RATE)
+            var size = 0
+            val cut = FloatArray(most / STEP + 1)
+            place = 0.0
+            speed = 1f
+            groove = FloatArray(0)
+            var trouble = false
+            try {
+                ear.listen { block ->
+                    if (size + block.size > taken.size) taken = taken.copyOf(minOf(taken.size * 2, most + 2 * RATE))
+                    block.copyInto(taken, size)
+                    val from = size / STEP
+                    size += block.size
+                    val full = size / STEP
+                    for (i in from until minOf(full, cut.size)) cut[i] = peak(taken, i * STEP, (i + 1) * STEP)
+                    Snapshot.withMutableSnapshot {
+                        // The last moments are enough for the picture under the needle.
+                        groove = cut.copyOf(minOf(full, cut.size))
+                        place = size.toDouble() / RATE
+                        level = peak(block, 0, block.size)
+                    }
+                    !stopping && size < most
+                }
+            } catch (_: IOException) {
+                trouble = true
+            } finally {
+                rest()
+            }
+            keep(taken.copyOf(minOf(size, most)), on, asked, trouble)
+        }
+    }
+
+    private suspend fun keep(sound: ShortArray, on: Medium, asked: Idea?, trouble: Boolean) {
+        if (sound.size < RATE / 3) {
+            said.trySend(Message(if (trouble) "The microphone cannot be used right now" else "Too short to keep"))
+            current?.let { load(it) }
+            return
+        }
+        val full = sound.size >= on.seconds * RATE
+        val name = asked?.name ?: nextName()
+        val loud = fillGroove(sound)
+        val made = withDisk { shelf.add(loud, name, on, now()) }
+        if (made == null) {
+            current?.let { load(it) }
+            return
+        }
+        recordings = listOf(made) + recordings
+        keepList()
+        idea = null
+        load(made)
+        if (full) said.trySend(Message("${on.label} is full after ${lengthOf(on.seconds)}"))
+        if (prefs.playBack) playNow()
+    }
+
+    private fun nextName(): String {
+        val taken = recordings.mapNotNull { Regex("""Recording (\d+)""").matchEntire(it.name)?.groupValues?.get(1)?.toIntOrNull() }
+        return "Recording ${(taken.maxOrNull() ?: 0) + 1}"
+    }
+
+    fun rename(r: Recording, name: String) { if (name.isNotBlank()) change(r.id) { it.copy(name = name.trim().take(80)) } }
+
+    /** As if it were cut again: nothing has worn it yet. */
+    fun cutAfresh() {
+        change(current?.id) { it.copy(plays = it.plays - medium.id) }
+        stylus?.let { stylus = needle(it.position) }
+    }
+
+    /** Takes it off the shelf. The sound file goes only when the chance to undo has passed. */
+    fun delete(r: Recording) {
+        val at = recordings.indexOfFirst { it.id == r.id }
+        if (at < 0) return
+        if (current?.id == r.id) {
+            stop()
+            samples = ShortArray(0)
+            groove = FloatArray(0)
+            current = null
+            place = 0.0
+        }
+        recordings = recordings - recordings[at]
+        gone += r.id
+        said.trySend(Message("“${r.name}” deleted") {
+            gone -= r.id
+            recordings = recordings.toMutableList().apply { add(at.coerceAtMost(size), r) }
+            if (current == null) take(r, false)
+        })
+    }
+
+    private val gone = mutableSetOf<String>()
+
+    /** Called when the message about [delete] has left the screen. */
+    fun settleDeletes() {
+        if (gone.isEmpty()) return
+        val ids = gone.toList()
+        gone.clear()
+        keepList()
+        viewModelScope.launch { withDisk { ids.forEach(shelf::delete) } }
+    }
+
+    /** Writes [r] as it sounds on its medium, and hands over the file. */
+    fun export(r: Recording, then: (File) -> Unit) {
+        val on = Medium.of(r.medium)
+        val plays = if (prefs.wear) r.playsOn(on) else 0
+        val surface = prefs.surface.amount
+        viewModelScope.launch {
+            val file = withDisk {
+                shared.deleteRecursively()
+                shared.mkdirs()
+                val safe = r.name.map { if (it.isLetterOrDigit() || it in " -_") it else ' ' }.joinToString("").trim().ifEmpty { "Recording" }
+                File(shared, "$safe (${on.label}).wav").also { Wav.write(it, Stylus.render(shelf.samples(r.id), on, plays, surface)) }
+            }
+            if (file != null) then(file)
+        }
+    }
+
+    fun tell(text: String) { said.trySend(Message(text)) }
+
+    companion object {
+        /** "40 seconds", "2½ minutes" */
+        fun lengthOf(seconds: Int): String = when {
+            seconds < 60 -> "$seconds seconds"
+            seconds % 60 == 0 -> "${seconds / 60} minutes"
+            else -> "${seconds / 60}${when (seconds % 60) { 15 -> "¼"; 30 -> "½"; 45 -> "¾"; else -> ":" + (seconds % 60).toString().padStart(2, '0') }} minutes"
+        }
+    }
+}

@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# Drives Material Phonograph on a running emulator with adb: plays a tune, moves it to another medium, records,
+# walks through the history, the ideas, the shelf and the settings, and starts the app again.
+# Usage: emulator-qa.sh <apk> <output dir>. Exits 1 if any step failed, or the app crashed or hung.
+set -u
+APK=$1
+OUT=$2
+PKG=io.github.l0gic0l.phonograph
+HERE=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$OUT"
+FAILS=0
+
+log() { echo "[qa] $*" | tee -a "$OUT/steps.txt"; }
+fail() { log "FAIL: $*"; FAILS=$((FAILS + 1)); }
+# A failed dump (common mid-animation) still exits 0 and leaves the last file behind, so both
+# copies are removed first and success is read from what uiautomator prints.
+dump() {
+  rm -f "$OUT/ui.xml"
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1
+  adb shell uiautomator dump /sdcard/ui.xml 2>&1 | grep -q "dumped to" && adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null 2>&1
+}
+find_node() { python3 "$HERE/ui.py" find "$OUT/ui.xml" "$@"; }
+
+shot() {
+  sleep 1
+  adb exec-out screencap -p >"$OUT/$1.png"
+  for _ in 1 2 3; do dump && break; sleep 1; done
+  if [ -f "$OUT/ui.xml" ]; then
+    cp "$OUT/ui.xml" "$OUT/$1.xml"
+    python3 "$HERE/ui.py" summary "$OUT/$1.xml" >"$OUT/$1.txt"
+  else
+    fail "no UI dump for $1"
+  fi
+  log "screenshot $1.png"
+}
+
+# Taps the node whose text or description is $1 (pass --contains to match part of it).
+tap() {
+  for _ in $(seq 1 20); do
+    dump
+    if xy=$(find_node "$@"); then
+      adb shell input tap $xy
+      log "tap '$1' at $xy"
+      sleep 1
+      return 0
+    fi
+    sleep 0.5
+  done
+  fail "'$1' not found to tap"
+  return 1
+}
+
+# Waits up to 30 s for $1 to be on screen.
+expect() {
+  for _ in $(seq 1 30); do
+    dump
+    if find_node "$@" >/dev/null; then
+      log "ok: '$1' is shown"
+      return 0
+    fi
+    sleep 1
+  done
+  fail "'$1' never appeared"
+  return 1
+}
+
+SIZE=$(adb shell wm size | tail -n 1 | sed 's/.*: //' | tr -d '\r')
+W=${SIZE%x*}
+H=${SIZE#*x}
+log "screen ${W}x${H}"
+# Both swipes stay in the upper part of the screen, off Android's own keyboard.
+scroll_down() { adb shell input swipe $((W / 2)) $((H * 11 / 20)) $((W / 2)) $((H / 5)) 300; sleep 1; }
+scroll_up() { adb shell input swipe $((W / 2)) $((H / 4)) $((W / 2)) $((H * 11 / 20)) 300; sleep 1; }
+back() { adb shell input keyevent 4; sleep 1.5; }
+
+# Scrolls until $1 is on screen: down first, then up again.
+scroll_to() {
+  for way in down down down down down down down down up up up up up up up up up up; do
+    dump
+    find_node "$@" >/dev/null && return 0
+    scroll_$way
+  done
+}
+
+# Adds the log of the app's process, whose number is left in PID. Fails when the app is not running.
+app_log() {
+  PID=$(adb shell pidof -s "$PKG" | tr -d '\r')
+  [ -n "$PID" ] && adb logcat -d --pid "$PID" >>"$OUT/logcat-app.txt"
+}
+
+adb logcat -c
+# Written as it comes, so that a run which is cut off leaves its log too.
+adb logcat >"$OUT/logcat.txt" 2>&1 &
+trap "kill $!" EXIT
+# An app that hangs puts a question over this one, which takes its taps. Pixel Launcher does so now and then
+# while an emulator starts. Have Android close such an app without asking, and the one it may be asking about
+# already. Whether this app hung is read from the log at the end.
+adb shell settings put global hide_error_dialogs 1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
+adb install -r "$APK" >"$OUT/install.txt" 2>&1
+cat "$OUT/install.txt" >>"$OUT/steps.txt"
+if ! grep -q Success "$OUT/install.txt"; then fail "install failed"; exit 1; fi
+# Fresh settings and inputs, so every toggle starts from its default on a reused emulator too.
+adb shell pm clear "$PKG" >/dev/null
+adb shell pm grant "$PKG" android.permission.RECORD_AUDIO
+ACTIVITY=$(adb shell cmd package resolve-activity --brief "$PKG" | tail -n 1 | tr -d '\r')
+log "launch $ACTIVITY"
+adb shell am start -W -n "$ACTIVITY" >/dev/null
+expect "Tinfoil" && shot 01-tinfoil
+tap "Play"
+expect "Pause" && shot 02-playing
+tap "Brown wax" && sleep 1 && shot 03-moved-to-wax
+expect "Play"
+
+# A second and a half of whatever the emulator's microphone hears, silence most likely.
+tap "Record"
+expect "Stop recording" && shot 04-recording
+sleep 1.5
+tap "Stop recording"
+expect "Recording 1" && shot 05-recorded
+
+tap "History"
+expect "Announced" && shot 06-history
+tap "Announced" && shot 07-history-open
+scroll_to "Gold Moulded"
+shot 08-history-below
+
+tap "Ideas"
+tap "Try it on Ediphone"
+expect "Dear sir" --contains && shot 09-idea
+tap "Close"
+
+tap "Shelf"
+expect "4 recordings" --contains && shot 10-shelf
+tap "Play Daisy Bell"
+expect "Pause" && shot 11-daisy
+
+tap "Settings"
+tap "Dark" && shot 12-settings-dark
+tap "Recorder"
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1
+sleep 3; shot 13-landscape
+adb shell settings put system user_rotation 0
+sleep 2
+
+# Closed and opened again, the recording is still there.
+app_log
+adb shell am force-stop "$PKG"
+adb shell am start -W -n "$ACTIVITY" >/dev/null
+tap "Shelf"
+expect "Recording 1" && shot 14-shelf-after-restart
+
+# Evidence: crashes, hangs and whether the app is still running.
+adb logcat -b crash -d >"$OUT/crash.txt"
+if app_log; then log "app still running (pid $PID)"; else fail "app is not running at the end"; fi
+if grep -q "$PKG" "$OUT/crash.txt"; then fail "crash in the crash buffer"; fi
+if grep -q "ANR in $PKG" "$OUT/logcat.txt"; then fail "the app stopped responding"; fi
+log "$FAILS failure(s)"
+[ "$FAILS" -eq 0 ]
