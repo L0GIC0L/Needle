@@ -57,6 +57,16 @@ Every pull request builds an APK (artifact `material-phonograph-apk` of the work
 drives it on an emulator. These APKs are signed with a debug key that differs from machine to machine, so uninstall one
 before you install another. That also deletes the recordings in it.
 
+## Releasing
+
+1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`.
+2. Write what is new to `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
+3. Merge into `main`. The workflow **Release** tests, builds, signs and publishes the version, and tags it `vX.Y.Z`.
+   Changes that leave the version alone release nothing.
+
+The secret `RELEASE_KEY` holds the signing key in Base64, as in Classy Calc and Material Radar. Without it, or with another
+key than that of the latest release, nothing is published.
+
 ## How it works
 
 - `core/Stylus`: the needle. It reads a clean recording at any speed and either way, and adds the medium: the band of tones
