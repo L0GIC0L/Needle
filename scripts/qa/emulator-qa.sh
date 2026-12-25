@@ -11,7 +11,12 @@ mkdir -p "$OUT"
 FAILS=0
 
 log() { echo "[qa] $*" | tee -a "$OUT/steps.txt"; }
-fail() { log "FAIL: $*"; FAILS=$((FAILS + 1)); }
+# Without the emulator every further step would only wait, some of them for ever.
+fail() {
+  log "FAIL: $*"
+  FAILS=$((FAILS + 1))
+  if [ "$(timeout 10 adb get-state 2>/dev/null)" != device ]; then log "the emulator is gone"; exit 1; fi
+}
 # A failed dump (common mid-animation) still exits 0 and leaves the last file behind, so both
 # copies are removed first and success is read from what uiautomator prints.
 dump() {
@@ -154,7 +159,7 @@ expect "Recording 1" && shot 14-shelf-after-restart
 # Evidence: crashes, hangs and whether the app is still running.
 adb logcat -b crash -d >"$OUT/crash.txt"
 if app_log; then log "app still running (pid $PID)"; else fail "app is not running at the end"; fi
-if grep -q "$PKG" "$OUT/crash.txt"; then fail "crash in the crash buffer"; fi
+if grep -q "$PKG" "$OUT/crash.txt"; then head -40 "$OUT/crash.txt"; fail "crash in the crash buffer"; fi
 if grep -q "ANR in $PKG" "$OUT/logcat.txt"; then fail "the app stopped responding"; fi
 log "$FAILS failure(s)"
 [ "$FAILS" -eq 0 ]
