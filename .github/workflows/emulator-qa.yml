@@ -42,8 +42,12 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash scripts/qa/emulator-qa.sh app/build/outputs/apk/release/app-release.apk android-qa-output
 
+      # The account's room for these files is shared with other repositories, and GitHub refuses the upload once it is
+      # full. That says nothing about the app, so it does not fail the check; the steps above still do.
       - uses: actions/upload-artifact@v6
+        continue-on-error: true
         if: always()
         with:
           name: android-qa-output
+          retention-days: 7
           path: android-qa-output
