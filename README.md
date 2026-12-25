@@ -25,7 +25,7 @@ Material 3 Expressive, in the look of [Classy Calc](https://github.com/L0GIC0L/C
 
 | | |
 | --- | --- |
-| **Recorder** | Four kinds of drawn machine and seven media. Record, play, play backwards, change the speed. Draw circles on the machine to turn the drum by hand. Change the medium while it plays and hear the same words a few decades later. |
+| **Recorder** | Five drawn machines and seven media. Record, play, play backwards, change the speed. Draw circles on the machine to turn the drum by hand. Change the medium while it plays and hear the same words a few decades later. |
 | **Wear** | Every play wears the recording: foil lasts a few plays, celluloid hundreds. "Cut afresh" makes it new. |
 | **History** | 26 moments from the summer of 1877 to 2015, by chapter. Each names its source and most lead to the machine of the time. |
 | **Ideas** | The ten uses Edison foresaw in 1878, what became of each, and a line to say to try it. |

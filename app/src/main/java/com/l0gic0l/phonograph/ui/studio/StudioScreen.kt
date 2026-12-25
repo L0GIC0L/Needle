@@ -374,7 +374,7 @@ private fun PlayButton(app: PhonographModel, c: Tint) {
 private fun Backwards(app: PhonographModel, c: Tint) {
     val on = app.backwards
     RoundButton(
-        "Backwards", if (on) "Backwards" else "Forwards", Icons.Rounded.FastRewind, 72.dp, if (on) c.strong else c.container, if (on) c.onStrong else c.onContainer,
+        "Backwards", "Backwards", Icons.Rounded.FastRewind, 72.dp, if (on) c.strong else c.container, if (on) c.onStrong else c.onContainer,
         rememberMorphingShape(if (on) MaterialShapes.Clover4Leaf else MaterialShapes.Circle), enabled = app.doing != Doing.RECORDING, state = if (on) "On" else "Off", onClick = app::turnRound,
     )
 }
