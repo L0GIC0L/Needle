@@ -154,6 +154,8 @@ tap_at Stop "$RECORD"
 expect "Recording 1" && shot 05-recorded
 scroll_to "C  Correction"
 tap "C  Correction"
+# The mark lands below the buttons, which may be below the edge of the screen.
+scroll_to "Correction at" --contains
 expect "Correction at" --contains && shot 05-marked
 
 tap "History"
