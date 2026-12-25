@@ -25,6 +25,15 @@ jobs:
       - name: Build release APK
         run: ./gradlew assembleRelease -PdebugSigned
 
+      # The emulator will not start without 7.4 GB free, whatever disk size it is asked for, and the machine comes with
+      # less. These are tools of the machine that nothing here uses.
+      - name: Make room for the emulator
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android/sdk/ndk /usr/share/dotnet /usr/local/.ghcup /opt/ghc
+          df -h /
+          test "$(df --output=avail -BG / | tail -1 | tr -dc 0-9)" -ge 12
+
       # Hardware acceleration for the emulator.
       - name: Enable KVM
         run: |
@@ -39,8 +48,6 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          # The standard disk needs 7.4 GB free, which GitHub's machines do not always have; the emulator then never starts.
-          disk-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: bash scripts/qa/emulator-qa.sh app/build/outputs/apk/release/app-release.apk android-qa-output
 
