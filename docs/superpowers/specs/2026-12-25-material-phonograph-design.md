@@ -10,6 +10,9 @@ The request was to build it without further questions, so this file records the 
 
 - "Edison voice recorder" is the phonograph and the recorders that Edison's companies made from it, 1877 to 1929,
   with the office machine that lived on.
+- Corrected by the owner with a photo: the voice recorder they mean is the **Edison Voicewriter** with its red disc (V.P.,
+  1953). It is now the machine the app opens on and the first one offered; the others are its history. Its L and C tabs
+  and its index slip work.
 - "App" is an Android app with the stack of the two reference apps: Kotlin, Jetpack Compose, Material 3 Expressive.
 
 ## Approaches
@@ -25,7 +28,7 @@ The request was to build it without further questions, so this file records the 
 - No network, account, ads or tracking. The app does not ask for the internet permission, so a voice cannot leave the
   phone unless its owner shares it.
 - The microphone is asked for at the first tap on Record and used only while recording.
-- Everything works without a microphone too: three tunes, made by the app, are on the shelf from the start.
+- Everything works without a microphone too: four tunes, made by the app, are on the shelf from the start.
 - Every date in the history names its source. Where sources disagree, the text says so or stays vague.
 - The sound of each medium is a model made by ear, and the app says so.
 
@@ -46,7 +49,7 @@ Noise and scratches are computed from the place in the groove: they come round w
 
 ## Screens
 
-- **Phonograph**: the machine, its groove, record, play, backwards, speed, the seven media, and wear.
+- **Phonograph**: the machine, its groove, record, play, backwards, speed, the eight media, and wear.
 - **History**: a timeline from 1877 to today, by chapter; each entry opens and leads to the machine of its time.
 - **Ideas**: the ten uses Edison foresaw in 1878, what became of each, and a button to try it.
 - **Shelf**: the recordings: play, rename, share as heard, delete with undo.

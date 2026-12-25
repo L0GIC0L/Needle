@@ -35,6 +35,7 @@ val Medium.turn: Float
         Medium.DIAMOND_DISC -> 110f
         Medium.LONG_PLAY -> 74f
         Medium.EDIPHONE -> -90f
+        Medium.VOICEWRITER -> 150f
     }
 
 @Composable
@@ -49,6 +50,7 @@ private val Medium.badge: Badge
         Medium.DIAMOND_DISC -> Badge.COOKIE
         Medium.LONG_PLAY -> Badge.FLOWER
         Medium.EDIPHONE -> Badge.SQUARE
+        Medium.VOICEWRITER -> Badge.CIRCLE
     }
 
 /** A little cylinder or disc in its real color, on one of Material's shapes, which changes while it is [active]. */
@@ -60,7 +62,7 @@ fun MediumBadge(medium: Medium, container: Color, modifier: Modifier = Modifier,
         Canvas(Modifier.size(size * 0.5f)) {
             val color = medium.surface
             val w = this.size.width
-            if (medium.machine == Machine.DISC) {
+            if (medium.machine == Machine.DISC || medium.machine == Machine.VOICEWRITER) {
                 drawCircle(color)
                 drawCircle(Color.White.copy(alpha = 0.35f), w * 0.36f, style = Stroke(w * 0.03f))
                 drawCircle(Color.White.copy(alpha = 0.85f), w * 0.16f)

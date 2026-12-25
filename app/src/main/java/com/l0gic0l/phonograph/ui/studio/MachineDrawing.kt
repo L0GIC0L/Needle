@@ -20,12 +20,19 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.graphics.shapes.Morph
 import com.l0gic0l.phonograph.core.Machine
 import com.l0gic0l.phonograph.core.Medium
+import com.l0gic0l.phonograph.data.Tab
 import com.l0gic0l.phonograph.ui.expressive.morphPath
 import com.l0gic0l.phonograph.ui.theme.Tint
 import kotlin.math.PI
@@ -42,6 +49,7 @@ val Medium.surface: Color
         Medium.DIAMOND_DISC -> Color(0xFF1E1B1C)
         Medium.LONG_PLAY -> Color(0xFF26201D)
         Medium.EDIPHONE -> Color(0xFF5E3B28)
+        Medium.VOICEWRITER -> Color(0xFFB5152B)
     }
 
 /** The colors of a machine: the horn takes the theme's strong color and the wood leans towards it. */
@@ -52,15 +60,17 @@ private const val H = 240f
 
 /**
  * The machine for [medium]. [turns] is how often the drum has gone round, [along] how far the needle is, 0 to 1, and
- * [level] how loud it is. Waves leave the horn, or go into it while [hearing]. All are read only while drawing.
+ * [level] how loud it is. Waves leave the horn, or go into it while [hearing]. The [slip] has
+ * marks at parts of the whole. All are read only while drawing.
  */
 @Composable
-fun MachineDrawing(medium: Medium, tint: Tint, turns: () -> Float, along: () -> Float, level: () -> Float, hearing: Boolean, modifier: Modifier = Modifier) {
+fun MachineDrawing(medium: Medium, tint: Tint, turns: () -> Float, along: () -> Float, level: () -> Float, hearing: Boolean, modifier: Modifier = Modifier, slip: () -> List<Pair<Float, Tab>> = { emptyList() }) {
     val scheme = MaterialTheme.colorScheme
     val ink = remember(tint, scheme.tertiary) {
         val wood = lerp(Color(0xFF8C5A2E), tint.strong, 0.18f)
         Ink(wood, lerp(wood, Color.Black, 0.35f), tint.strong, lerp(tint.strong, Color.Black, 0.4f), Color(0xFFD9B26A), Color(0xFF8E6A2C), tint.strong)
     }
+    val letters = rememberTextMeasurer()
     val label = remember { Morph(MaterialShapes.Cookie9Sided, MaterialShapes.Cookie9Sided) }
     Canvas(modifier) {
         val k = minOf(size.width / W, size.height / H)
@@ -71,6 +81,7 @@ fun MachineDrawing(medium: Medium, tint: Tint, turns: () -> Float, along: () -> 
                 val l = level().coerceIn(0f, 1f)
                 when (medium.machine) {
                     Machine.TINFOIL -> tinfoil(ink, medium, t, a, l, hearing)
+                    Machine.VOICEWRITER -> voicewriter(ink, tint, letters, t, a, l, hearing, slip())
                     Machine.DISC -> disc(ink, medium, tint, label, t, a, l, hearing)
                     else -> cylinder(ink, medium, t, a, l, hearing)
                 }
@@ -273,4 +284,84 @@ private fun DrawScope.disc(ink: Ink, medium: Medium, tint: Tint, label: Morph, t
     drawCircle(ink.metal, 11.5f, point)
     drawPath(Path().apply { moveTo(point.x, point.y - 6); lineTo(point.x + 5.5f, point.y); lineTo(point.x, point.y + 6); lineTo(point.x - 5.5f, point.y); close() }, Color.White)
     waves(ink.wave.let { lerp(it, Color.White, 0.55f) }, pivot, 180f, 60f, turns, level, hearing)
+}
+
+/** Letters with their middle at [at], [size] units high and [apart] from each other. */
+private fun DrawScope.letters(measurer: TextMeasurer, text: String, at: Offset, size: Float, color: Color, apart: Float = 0f) {
+    val laid = measurer.measure(text, TextStyle(color, size.toSp(), FontWeight.Bold, letterSpacing = apart.toSp()), softWrap = false)
+    drawText(laid, topLeft = at - Offset(laid.size.width / 2f, laid.size.height / 2f))
+}
+
+/** The Voicewriter from above: the loudspeaker, the red disc, the knob, and along the front the index slip with its two tabs. */
+private fun DrawScope.voicewriter(ink: Ink, tint: Tint, measurer: TextMeasurer, turns: Float, along: Float, level: Float, hearing: Boolean, slip: List<Pair<Float, Tab>>) {
+    val silver = lerp(Color(0xFFB9BEC2), tint.strong, 0.10f)
+    val bright = lerp(silver, Color.White, 0.55f)
+    val grey = lerp(silver, Color.Black, 0.32f)
+    val dark = lerp(silver, Color.Black, 0.78f)
+    val red = Color(0xFFC8102E)
+    box(Color.Black.copy(alpha = 0.16f), 12f, 18f, 300f, 216f, 20f)
+    box(dark, 10f, 10f, 300f, 216f, 18f)
+    drawRoundRect(Brush.verticalGradient(listOf(bright, silver, grey), 8f, 220f), Offset(10f, 8f), Size(300f, 212f), CornerRadius(18f))
+    drawRoundRect(Brush.linearGradient(listOf(lerp(silver, Color.Black, 0.12f), grey), Offset(18f, 14f), Offset(300f, 150f)), Offset(18f, 15f), Size(284f, 137f), CornerRadius(12f))
+    // The loudspeaker, which is the microphone's place too while it listens.
+    for (row in 0 until 6) for (col in 0 until 8) box(dark, 30f + col * 8.2f, 26f + row * 7.4f, 5.2f, 4.6f, 1.2f)
+    letters(measurer, "EDISON", Offset(63f, 98f), 11f, bright, 3f)
+
+    // The disc, thin and clear enough to see the case through it. Its front edge lies under the plate below.
+    val c = Offset(202f, 98f)
+    drawCircle(Color.Black.copy(alpha = 0.18f), 85f, c + Offset(2f, 3f))
+    drawCircle(Medium.VOICEWRITER.surface.copy(alpha = 0.90f), 85f, c)
+    var r = 47f
+    while (r < 82) { drawCircle(Color.White.copy(alpha = 0.10f), r, c, style = Stroke(0.7f)); r += 3.1f }
+    // What has been pressed into it is a little duller, from the edge inwards.
+    val pressed = 35f * along
+    if (pressed > 0.5f) drawCircle(Color.Black.copy(alpha = 0.16f), 82f - pressed / 2, c, style = Stroke(pressed))
+    for (from in listOf(-68f, 112f)) drawArc(Color.White.copy(alpha = 0.16f), from, 24f, true, c - Offset(84f, 84f), Size(168f, 168f))
+    rotate(turns * 360, c) {
+        for (from in listOf(18f, 198f)) drawArc(Color.White, from, 144f, false, c - Offset(40f, 40f), Size(80f, 80f), style = Stroke(2.2f, cap = StrokeCap.Round))
+        for (side in listOf(-1, 1)) {
+            val m = c + Offset(31f * side, 0f)
+            drawPath(Path().apply { moveTo(m.x, m.y - 10); lineTo(m.x + 10, m.y); lineTo(m.x, m.y + 10); lineTo(m.x - 10, m.y); close() }, Color.White)
+            letters(measurer, if (side < 0) "B" else "No", m, if (side < 0) 10f else 7.5f, red)
+        }
+        letters(measurer, "Edison", c + Offset(0f, -29f), 9f, Color.White)
+        letters(measurer, "WEST ORANGE, N.J.", c + Offset(0f, 28f), 4.6f, Color.White, 0.3f)
+    }
+    drawCircle(silver, 18f, c)
+    drawCircle(grey, 18f, c, style = Stroke(1.2f))
+    drawCircle(dark, 3.2f, c)
+
+    // The bright plate in front, over the edge of the disc, with the knob in its hollow.
+    drawRoundRect(Brush.verticalGradient(listOf(Color.White, silver, bright, silver), 152f, 200f), Offset(18f, 152f), Size(284f, 46f), CornerRadius(9f))
+    val knob = Offset(66f, 162f)
+    drawCircle(Brush.verticalGradient(listOf(grey, bright), knob.y - 31, knob.y + 31), 31f, knob)
+    drawCircle(dark, 23f, knob + Offset(0f, 2.5f))
+    rotate(if (hearing) 28f else if (level > 0) -28f else 0f, knob) {
+        for (n in 0 until 28) rotate(n * 360f / 28, knob) { drawLine(grey, knob + Offset(0f, -23.5f), knob + Offset(0f, -20f), 2.4f) }
+        drawCircle(Brush.linearGradient(listOf(bright, grey), knob - Offset(16f, 16f), knob + Offset(16f, 16f)), 20f, knob)
+        drawLine(dark, knob + Offset(0f, -18f), knob + Offset(0f, -13f), 2f, StrokeCap.Round)
+    }
+    drawCircle(if (hearing) Color(0xFFFF3B4E) else red, 8.5f, knob)
+
+    // The slip: paper with a line for every minute, the marks, and the pointer that travels with the point.
+    val left = 122f
+    val wide = 170f
+    box(dark, left - 4, 166f, wide + 8, 24f, 4f)
+    box(Color(0xFFF6F0DF), left, 169f, wide, 18f, 2f)
+    for (n in 0..30) drawLine(Color.Black.copy(alpha = 0.45f), Offset(left + 3 + n * (wide - 6) / 30, 187f), Offset(left + 3 + n * (wide - 6) / 30, if (n % 10 == 0) 179f else 183f), 0.9f)
+    for ((at, tab) in slip) {
+        val x = left + 3 + (wide - 6) * at.coerceIn(0f, 1f)
+        drawLine(if (tab == Tab.LENGTH) red else dark, Offset(x, 170f), Offset(x, 180f), 2.6f)
+    }
+    val x = left + 3 + (wide - 6) * along
+    drawLine(red, Offset(x, 164f), Offset(x, 189f), 1.8f)
+    drawPath(Path().apply { moveTo(x - 5, 160f); lineTo(x + 5, 160f); lineTo(x, 168f); close() }, red)
+
+    // The two tabs at the front.
+    box(dark, 122f, 202f, 52f, 17f, 3f)
+    box(red, 122f, 201f, 26f, 17f, 3f)
+    letters(measurer, "L", Offset(135f, 209.5f), 12f, Color.White)
+    letters(measurer, "C", Offset(161f, 209.5f), 12f, Color.White)
+    letters(measurer, "VOICEWRITER", Offset(238f, 210f), 8.5f, dark, 2f)
+    waves(lerp(ink.wave, Color.White, 0.35f), Offset(61f, 47f), 40f, 46f, turns * 3, level, hearing)
 }

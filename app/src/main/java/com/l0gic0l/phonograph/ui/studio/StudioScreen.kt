@@ -48,6 +48,10 @@ import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -96,6 +100,7 @@ import com.l0gic0l.phonograph.core.Machine
 import com.l0gic0l.phonograph.core.Medium
 import com.l0gic0l.phonograph.core.clock
 import com.l0gic0l.phonograph.data.Idea
+import com.l0gic0l.phonograph.data.Tab
 import com.l0gic0l.phonograph.ui.Doing
 import com.l0gic0l.phonograph.ui.PhonographModel
 import com.l0gic0l.phonograph.ui.adaptive.HingeSplit
@@ -168,9 +173,9 @@ private fun Header(app: PhonographModel) {
 @Composable
 private fun Media(app: PhonographModel) {
     val list = rememberLazyListState()
-    LaunchedEffect(app.medium) { list.animateScrollToItem((Medium.inTime.indexOf(app.medium) - 1).coerceAtLeast(0)) }
+    LaunchedEffect(app.medium) { list.animateScrollToItem((Medium.shown.indexOf(app.medium) - 1).coerceAtLeast(0)) }
     LazyRow(state = list, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.selectableGroup()) {
-        items(Medium.inTime, key = { it.id }) { m ->
+        items(Medium.shown, key = { it.id }) { m ->
             val chosen = m == app.medium
             val c = tintOf(m)
             val press = remember { MutableInteractionSource() }
@@ -200,8 +205,9 @@ private fun Stand(app: PhonographModel, modifier: Modifier) {
         if (app.doing == Doing.NOTHING) return@LaunchedEffect
         var last = 0L
         while (true) withFrameNanos { now ->
-            // Shown at half the speed: at the real one the eye sees only a blur.
-            if (last != 0L) turns += (app.speed * app.medium.turnsPerSecond * 0.5 * (now - last) / 1e9).toFloat()
+            // The fast ones are shown at half the speed: at the real one the eye sees only a blur.
+            val shown = app.medium.turnsPerSecond.let { if (it > 0.5) it / 2 else it }
+            if (last != 0L) turns += (app.speed * shown * (now - last) / 1e9).toFloat()
             last = now
         }
     }
@@ -222,8 +228,39 @@ private fun Stand(app: PhonographModel, modifier: Modifier) {
                     contentDescription = "${m.machineName}, ${m.year}"
                     stateDescription = state
                 },
+                slip = { slipParts(app) },
             )
             if (hint != null) Text(hint, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp, start = 12.dp, end = 12.dp), style = MaterialTheme.typography.labelMedium, color = c.onContainer, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** The marks of the slip as parts of the length that is shown. */
+private fun slipParts(app: PhonographModel): List<Pair<Float, Tab>> {
+    val whole = if (app.doing == Doing.RECORDING) app.medium.seconds.toDouble() else app.length
+    return if (whole > 0) app.slip.map { (it.at / whole).toFloat() to it.tab } else emptyList()
+}
+
+/** The Voicewriter's two tabs, and what they have marked for the typist. A tap on a mark goes there. */
+@Composable
+private fun IndexSlip(app: PhonographModel, c: Tint) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(shape = corner(28.dp), color = scheme.surfaceContainer) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Index slip", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                AnimatedVisibility(app.slip.isNotEmpty()) { TextButton(app::clearSlip) { Text("New slip") } }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (tab in Tab.entries) FilledTonalButton(
+                    { app.mark(tab) }, Modifier.weight(1f), enabled = app.current != null || app.doing == Doing.RECORDING,
+                    colors = if (tab == Tab.LENGTH) ButtonDefaults.filledTonalButtonColors(c.strong, c.onStrong) else ButtonDefaults.filledTonalButtonColors(c.container, c.onContainer),
+                ) { Text("${tab.letter}  ${tab.label}", maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+            if (app.slip.isEmpty()) Text("While you dictate or listen, press L where a letter ends and C where the typist has something to correct.", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (m in app.slip) AssistChip({ app.seek((m.at / app.length).toFloat()) }, { Text("${m.tab.letter} ${clock(m.at)}") }, Modifier.semantics { contentDescription = "${m.tab.label} at ${clock(m.at)}" }, enabled = app.doing != Doing.RECORDING)
+            }
         }
     }
 }
@@ -301,6 +338,7 @@ private fun Controls(app: PhonographModel) {
             RecordButton(app)
             PlayButton(app, c)
         }
+        AnimatedVisibility(app.medium.machine == Machine.VOICEWRITER) { IndexSlip(app, c) }
         Governor(app, c)
     }
 }

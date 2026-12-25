@@ -1,7 +1,7 @@
 package com.l0gic0l.phonograph.core
 
 /** The kind of machine a medium is played on, for the drawing and for the way it turns. */
-enum class Machine { TINFOIL, CYLINDER, DISC, OFFICE }
+enum class Machine { TINFOIL, CYLINDER, DISC, OFFICE, VOICEWRITER }
 
 /**
  * How a medium sounds. This is a model made by ear, not a measurement: a horn lets a band of tones through
@@ -78,6 +78,11 @@ enum class Medium(
         "ediphone", "1917", "Ediphone", "Office dictating machine", Machine.OFFICE, null, null, 480, "A few letters", 40, "Shaved smooth and used again",
         "What Edison had wanted all along: a machine for dictation. You spoke into a tube, a typist listened with ear tubes, and the wax went to the shaver to be used again.",
         Sound(300.0, 2900.0, 1700.0, 7.0, 0.034, 3.5, 0.005, 0.003, 2.0, 0.62),
+    ),
+    VOICEWRITER(
+        "voicewriter", "1953", "Voicewriter", "Edison Voicewriter V.P.", Machine.VOICEWRITER, 22, null, 900, "15 minutes a side", 700, "Tougher than wax, but it could not be erased",
+        "The voice recorder for the desk: an aluminum case by the designer Carl Otto and a red, see-through disc, 7 inches wide and thin enough to bend. A microphone and an amplifier do the work now. The point presses the groove into the plastic instead of cutting it, and still up and down, as in 1877. L and C marked for the typist where a letter ended and what to correct.",
+        Sound(230.0, 3500.0, 1900.0, 3.0, 0.014, 1.2, 0.003, 0.0015, 1.4, 0.95),
     );
 
     /** Turns a second of the drum or disc. A hand turns it about once. */
@@ -89,7 +94,10 @@ enum class Medium(
 
     companion object {
         /** In the order they came. */
-        val inTime = listOf(TINFOIL, BROWN_WAX, GOLD_MOULDED, BLUE_AMBEROL, DIAMOND_DISC, EDIPHONE, LONG_PLAY)
+        val inTime = listOf(TINFOIL, BROWN_WAX, GOLD_MOULDED, BLUE_AMBEROL, DIAMOND_DISC, EDIPHONE, LONG_PLAY, VOICEWRITER)
+
+        /** As they are offered: the voice recorder first, then what led up to it. */
+        val shown = listOf(VOICEWRITER) + (inTime - VOICEWRITER)
 
         fun of(id: String): Medium = entries.firstOrNull { it.id == id } ?: TINFOIL
     }

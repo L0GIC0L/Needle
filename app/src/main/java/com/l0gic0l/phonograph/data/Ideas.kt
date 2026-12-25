@@ -7,7 +7,7 @@ data class Idea(val number: Int, val title: String, val then: String, val now: S
 
 /** The list from "The Phonograph and its Future", North American Review, 1878, in Edison's order. */
 val ideas = listOf(
-    Idea(1, "Letters without a stenographer", "Letters and dictation of every kind. He thought this was what the machine was mainly for.", "The Ediphone did it for decades. Today you send voice messages and dictate to your phone.", "Dear sir, I have your letter of the 24th, and I say it back to you.", "A letter", Medium.EDIPHONE),
+    Idea(1, "Letters without a stenographer", "Letters and dictation of every kind. He thought this was what the machine was mainly for.", "The Ediphone and the Voicewriter did it for decades. Today you send voice messages and dictate to your phone.", "Dear sir, I have your letter of the 24th, and I say it back to you.", "A letter", Medium.VOICEWRITER),
     Idea(2, "Books that read themselves", "Books for blind people, or for anyone who would rather listen. He expected 40,000 words on a metal plate ten inches square.", "Audiobooks.", "Chapter one. It was a dark and stormy night.", "Chapter one", Medium.LONG_PLAY),
     Idea(3, "Teaching to speak well", "A teacher of elocution that never tires of repeating itself.", "Language courses, and every singer who listens to a take.", "She sells seashells by the seashore.", "Elocution", Medium.DIAMOND_DISC),
     Idea(4, "Music", "“The phonograph will undoubtedly be liberally devoted to music.” It was only number four.", "It became the whole business.", "Sing the first line of a song you know by heart.", "My song", Medium.GOLD_MOULDED),

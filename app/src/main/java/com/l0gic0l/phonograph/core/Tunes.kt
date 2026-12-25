@@ -5,8 +5,11 @@ import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
 
-/** The recordings that are on the shelf from the start, played by the app itself. All three tunes are older than any copyright. */
+/** The recordings that are on the shelf from the start, played by the app itself. All the tunes are older than any copyright. */
 enum class Tune(val title: String, val medium: Medium) {
+    /** "Good Morning to All", Mildred J. Hill, 1893: a greeting for the office. */
+    MORNING("Good morning to all", Medium.VOICEWRITER),
+
     /** Edison's first words into the machine were this nursery rhyme. */
     MARY("Mary had a little lamb", Medium.TINFOIL),
 
@@ -17,6 +20,7 @@ enum class Tune(val title: String, val medium: Medium) {
     CHIMES("Three o'clock", Medium.DIAMOND_DISC);
 
     fun samples(): ShortArray = when (this) {
+        MORNING -> "G4:1 G4:1 A4:2 G4:2 C5:2 B4:4 G4:1 G4:1 A4:2 G4:2 D5:2 C5:4 G4:1 G4:1 G5:2 E5:2 C5:2 B4:2 A4:2 F5:1 F5:1 E5:2 C5:2 D5:2 C5:5".let { play(notes("$it $it"), 0.27, PIANO) }
         MARY -> play(notes("E5:1 D5:1 C5:1 D5:1 E5:1 E5:1 E5:2 D5:1 D5:1 D5:2 E5:1 G5:1 G5:2 E5:1 D5:1 C5:1 D5:1 E5:1 E5:1 E5:1 E5:1 D5:1 D5:1 E5:1 D5:1 C5:4"), 0.36, MUSIC_BOX)
         DAISY -> play(
             notes(
@@ -38,6 +42,7 @@ enum class Tune(val title: String, val medium: Medium) {
         private class Voice(val partials: List<Pair<Double, Double>>, val fade: Double, val attack: Double, val held: Boolean)
 
         private val MUSIC_BOX = Voice(listOf(1.0 to 0.6, 2.0 to 0.12, 3.0 to 0.2, 6.2 to 0.06), 0.7, 0.002, false)
+        private val PIANO = Voice(listOf(1.0 to 0.5, 2.0 to 0.24, 3.0 to 0.12, 4.0 to 0.06), 0.9, 0.004, false)
         private val REED = Voice(listOf(1.0 to 0.34, 2.0 to 0.24, 3.0 to 0.16, 4.0 to 0.1, 5.0 to 0.05), 3.0, 0.03, true)
         private val BELL = Voice(listOf(0.5 to 0.16, 1.0 to 0.34, 1.19 to 0.16, 1.5 to 0.1, 2.0 to 0.2, 2.74 to 0.08), 1.7, 0.003, false)
 

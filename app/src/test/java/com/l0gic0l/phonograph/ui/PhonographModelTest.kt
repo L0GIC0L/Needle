@@ -3,6 +3,7 @@ package com.l0gic0l.phonograph.ui
 import com.l0gic0l.phonograph.core.Medium
 import com.l0gic0l.phonograph.core.RATE
 import com.l0gic0l.phonograph.core.Wav
+import com.l0gic0l.phonograph.data.Tab
 import com.l0gic0l.phonograph.data.UiPrefs
 import com.l0gic0l.phonograph.data.ideas
 import java.io.File
@@ -35,19 +36,20 @@ class PhonographModelTest {
     @After fun end() = Dispatchers.resetMain()
 
     private fun model() = PhonographModel(folder.root, File(folder.root, "shared"), ear, mouth, main) { 1_700_000_000_000 }
-    private fun test(body: suspend TestScope.(PhonographModel) -> Unit) = runTest(main) { val m = model(); advanceUntilIdle(); body(m) }
+    private fun test(body: suspend TestScope.(PhonographModel) -> Unit) = runTest(main) { val m = model(); advanceUntilIdle(); m.take(m.recordings.first { it.name.startsWith("Mary") }, false); advanceUntilIdle(); body(m) }
 
-    @Test fun startsWithTheTunes() = test { m ->
-        assertEquals(3, m.recordings.size)
-        assertEquals("Mary had a little lamb", m.current?.name)
-        assertEquals(Medium.TINFOIL, m.medium)
+    @Test fun startsWithTheTunesOnTheVoicewriter() = runTest(main) {
+        val m = model(); advanceUntilIdle()
+        assertEquals(4, m.recordings.size)
+        assertEquals("Good morning to all", m.current?.name)
+        assertEquals(Medium.VOICEWRITER, m.medium)
         assertTrue(m.groove.isNotEmpty())
     }
 
     @Test fun recordsUntilTheFoilIsFull() = test { m ->
         m.record(); advanceUntilIdle()
         assertEquals(Doing.NOTHING, m.doing)
-        assertEquals(4, m.recordings.size)
+        assertEquals(5, m.recordings.size)
         assertEquals("Recording 1", m.current?.name)
         assertEquals(40.0, m.current!!.seconds, 1e-6)
         assertEquals("Tinfoil is full after 40 seconds", m.messages.first().text)
@@ -64,7 +66,7 @@ class PhonographModelTest {
     @Test fun aBrokenMicrophoneLeavesThingsAsTheyWere() = test { m ->
         ear.broken = true
         m.record(); advanceUntilIdle()
-        assertEquals(3, m.recordings.size)
+        assertEquals(4, m.recordings.size)
         assertEquals("Mary had a little lamb", m.current?.name)
         assertTrue(m.groove.isNotEmpty())
         assertEquals("The microphone cannot be used right now", m.messages.first().text)
@@ -101,13 +103,14 @@ class PhonographModelTest {
         mouth.paused = 20
         m.togglePlay(); advanceUntilIdle()
         mouth.paused = Int.MAX_VALUE
-        m.take(m.recordings[1], true); advanceUntilIdle()
+        m.take(m.recordings.first { it.name == "Daisy Bell" }, true); advanceUntilIdle()
         assertEquals("Daisy Bell", m.current?.name)
         assertEquals(Doing.NOTHING, m.doing)
         assertEquals(m.length, m.place, 0.01)
     }
 
     @Test fun deletingCanBeUndoneUntilItSettles() = test { m ->
+        m.take(m.recordings[0], false); advanceUntilIdle()
         val first = m.recordings[0]
         m.delete(first)
         assertNull(m.current)
@@ -115,10 +118,10 @@ class PhonographModelTest {
         assertEquals(first, m.recordings[0])
         assertEquals(first, m.current)
         m.settleDeletes(); advanceUntilIdle()
-        assertEquals(3, model().also { advanceUntilIdle() }.recordings.size)
+        assertEquals(4, model().also { advanceUntilIdle() }.recordings.size)
         m.delete(first); m.settleDeletes(); advanceUntilIdle()
         assertFalse(File(folder.root, "shelf/${first.id}.wav").exists())
-        assertEquals(2, model().also { advanceUntilIdle() }.recordings.size)
+        assertEquals(3, model().also { advanceUntilIdle() }.recordings.size)
     }
 
     @Test fun aListThatCannotBeReadLosesNoSound() = test { m ->
@@ -129,14 +132,45 @@ class PhonographModelTest {
 
     @Test fun sharesWhatIsHeard() = test { m ->
         var out: File? = null
-        m.export(m.recordings[0]) { out = it }; advanceUntilIdle()
+        m.export(m.current!!) { out = it }; advanceUntilIdle()
         assertEquals("Mary had a little lamb (Tinfoil).wav", out!!.name)
-        assertEquals(m.recordings[0].seconds, Wav.read(out!!).size.toDouble() / RATE, 1e-3)
+        assertEquals(m.current!!.seconds, Wav.read(out!!).size.toDouble() / RATE, 1e-3)
     }
 
     @Test fun settingsAreKept() = test { m ->
         m.update(UiPrefs(wear = false, customHue = 12f)); advanceUntilIdle()
         assertEquals(UiPrefs(wear = false, customHue = 12f), model().prefs)
+    }
+
+    @Test fun theTabsMarkTheSlip() = test { m ->
+        m.pick(Medium.VOICEWRITER)
+        ear.paused = 40
+        m.record(); advanceUntilIdle()
+        val at = m.place
+        m.mark(Tab.LENGTH); m.mark(Tab.LENGTH); m.mark(Tab.CORRECTION)
+        assertEquals("one press counts once", listOf(Tab.LENGTH, Tab.CORRECTION), m.slip.map { it.tab })
+        assertEquals(at, m.slip[0].at, 1e-9)
+        m.take(m.recordings[1], false)
+        assertEquals("nothing else goes on while it records", Doing.RECORDING, m.doing)
+    }
+
+    @Test fun marksAreKeptAndCanBeCleared() = test { m ->
+        m.seek(0.5f); m.mark(Tab.CORRECTION)
+        m.seek(0.25f); m.mark(Tab.LENGTH); advanceUntilIdle()
+        assertEquals("in the order of the recording", listOf(Tab.LENGTH, Tab.CORRECTION), m.slip.map { it.tab })
+        val again = model(); advanceUntilIdle()
+        assertEquals(m.slip, again.recordings.first { it.id == m.current!!.id }.marks)
+        m.clearSlip()
+        assertTrue(m.slip.isEmpty())
+    }
+
+    @Test fun anOlderShelfGetsTheNewTuneOnce() = test { m ->
+        m.delete(m.recordings[0]); m.settleDeletes(); advanceUntilIdle()
+        assertEquals("deleted for good", 3, model().also { advanceUntilIdle() }.recordings.size)
+        File(folder.root, "shelf/voicewriter.added").delete()
+        val updated = model(); advanceUntilIdle()
+        assertEquals(4, updated.recordings.size)
+        assertEquals(Medium.VOICEWRITER, updated.medium)
     }
 
     @Test fun lengths() {

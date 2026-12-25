@@ -16,6 +16,14 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+/** What the two tabs of the Voicewriter put on its index slip for the typist. */
+@Serializable
+enum class Tab(val letter: String, val label: String) { LENGTH("L", "Length"), CORRECTION("C", "Correction") }
+
+/** A mark on the index slip, [at] so many seconds into the recording. */
+@Serializable
+data class Mark(val at: Double, val tab: Tab)
+
 /** A recording on the shelf. What was heard is kept clean in a file; [medium] is only what it was last put on. */
 @Serializable
 data class Recording(
@@ -28,6 +36,8 @@ data class Recording(
     val outline: List<Int>,
     /** How often it was played on each medium since it was last cut afresh. */
     val plays: Map<String, Int> = emptyMap(),
+    /** The index slip, from the front to the end. */
+    val marks: List<Mark> = emptyList(),
 ) {
     fun playsOn(m: Medium) = plays[m.id] ?: 0
 }
@@ -50,7 +60,11 @@ class Shelf(private val folder: File) {
     @Synchronized
     fun open(): List<Recording> {
         folder.mkdirs()
-        if (!list.exists()) save(Tune.entries.map { add(it.samples(), it.title, it.medium, 0) })
+        val new = !list.exists()
+        if (new) save(Tune.entries.map { add(it.samples(), it.title, it.medium, 0) })
+        // A shelf from before the Voicewriter gets its tune once, and may lose it again.
+        val greeted = File(folder, "voicewriter.added")
+        val greeting = if (new || greeted.exists()) emptyList() else Tune.MORNING.let { listOf(add(it.samples(), it.title, it.medium, 0)) }
         val known = try {
             json.decodeFromString<List<Recording>>(list.readText())
         } catch (_: SerializationException) {
@@ -59,9 +73,10 @@ class Shelf(private val folder: File) {
             emptyList()
         }
         val found = known.filter { fileOf(it.id).exists() }
-        val lost = folder.listFiles { f -> f.extension == "wav" }.orEmpty().filter { f -> known.none { it.id == f.nameWithoutExtension } }.sortedByDescending { it.lastModified() }
-        val all = lost.mapNotNull(::recover) + found
+        val lost = folder.listFiles { f -> f.extension == "wav" }.orEmpty().filter { f -> (known + greeting).none { it.id == f.nameWithoutExtension } }.sortedByDescending { it.lastModified() }
+        val all = greeting + lost.mapNotNull(::recover) + found
         if (all != known) save(all)
+        greeted.createNewFile()
         return all
     }
 

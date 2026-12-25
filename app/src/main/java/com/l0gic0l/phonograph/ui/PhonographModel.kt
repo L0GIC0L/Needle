@@ -19,9 +19,11 @@ import com.l0gic0l.phonograph.core.fillGroove
 import com.l0gic0l.phonograph.core.hills
 import com.l0gic0l.phonograph.core.peak
 import com.l0gic0l.phonograph.data.Idea
+import com.l0gic0l.phonograph.data.Mark
 import com.l0gic0l.phonograph.data.PrefsFile
 import com.l0gic0l.phonograph.data.Recording
 import com.l0gic0l.phonograph.data.Shelf
+import com.l0gic0l.phonograph.data.Tab
 import com.l0gic0l.phonograph.data.UiPrefs
 import java.io.File
 import java.io.IOException
@@ -55,7 +57,7 @@ class PhonographModel(
 
     var prefs by mutableStateOf(prefsFile.load())
         private set
-    var medium by mutableStateOf(Medium.TINFOIL)
+    var medium by mutableStateOf(Medium.VOICEWRITER)
         private set
     var recordings by mutableStateOf<List<Recording>>(emptyList())
         private set
@@ -89,6 +91,11 @@ class PhonographModel(
     /** What Edison would have you say, while an idea is being tried. */
     var idea by mutableStateOf<Idea?>(null)
         private set
+
+    private var newMarks by mutableStateOf<List<Mark>>(emptyList())
+
+    /** The index slip of what is on the machine. */
+    val slip: List<Mark> get() = if (doing == Doing.RECORDING) newMarks else current?.marks.orEmpty()
 
     private val said = Channel<Message>(Channel.BUFFERED)
     val messages = said.receiveAsFlow()
@@ -254,6 +261,15 @@ class PhonographModel(
 
     fun forgetIdea() { idea = null }
 
+    /** Marks this place on the index slip. */
+    fun mark(tab: Tab) {
+        fun List<Mark>.with(m: Mark) = if (any { it.tab == m.tab && kotlin.math.abs(it.at - m.at) < 0.3 }) this else (this + m).sortedBy { it.at }
+        val m = Mark(place, tab)
+        if (doing == Doing.RECORDING) newMarks = newMarks.with(m) else change(current?.id) { it.copy(marks = it.marks.with(m)) }
+    }
+
+    fun clearSlip() { if (doing == Doing.RECORDING) newMarks = emptyList() else change(current?.id) { it.copy(marks = emptyList()) } }
+
     /** Records until the medium is full or [stop] is called. The permission must have been given. */
     fun record() {
         if (doing == Doing.RECORDING) return
@@ -264,6 +280,7 @@ class PhonographModel(
             before?.cancel(); before?.join()
             medium = on
             stopping = false
+            newMarks = emptyList()
             doing = Doing.RECORDING
             val most = on.seconds * RATE
             // The hills are shown while they are cut, in steps the drawing can keep up with.
@@ -308,7 +325,7 @@ class PhonographModel(
         val full = sound.size >= on.seconds * RATE
         val name = asked?.name ?: nextName()
         val loud = fillGroove(sound)
-        val made = withDisk { shelf.add(loud, name, on, now()) }
+        val made = withDisk { shelf.add(loud, name, on, now()) }?.copy(marks = newMarks)
         if (made == null) {
             current?.let { load(it) }
             return

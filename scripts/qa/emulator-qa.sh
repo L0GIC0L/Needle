@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Drives Material Phonograph on a running emulator with adb: plays a tune, moves it to another medium, records,
+# Drives Material Phonograph on a running emulator with adb: plays a tune, moves it to another medium, records and marks it,
 # walks through the history, the ideas, the shelf and the settings, and starts the app again.
 # Usage: emulator-qa.sh <apk> <output dir>. Exits 1 if any step failed, or the app crashed or hung.
 set -u
@@ -111,16 +111,22 @@ adb shell pm grant "$PKG" android.permission.RECORD_AUDIO
 ACTIVITY=$(adb shell cmd package resolve-activity --brief "$PKG" | tail -n 1 | tr -d '\r')
 log "launch $ACTIVITY"
 adb shell am start -W -n "$ACTIVITY" >/dev/null
-expect "Tinfoil" && shot 01-tinfoil
+expect "Edison Voicewriter V.P." && shot 01-voicewriter
 tap "Play"
 expect "Pause" && shot 02-playing
 tap "Brown wax" && sleep 1 && shot 03-moved-to-wax
 expect "Play"
+tap "Voicewriter"
+expect "Edison Voicewriter V.P."
 
 # A second and a half of whatever the emulator's microphone hears, silence most likely.
 tap "Record"
 expect "Stop recording" && shot 04-recording
 sleep 1.5
+scroll_to "C  Correction"
+tap "C  Correction"
+expect "Correction at" --contains && shot 04-marked
+scroll_up; scroll_up
 tap "Stop recording"
 expect "Recording 1" && shot 05-recorded
 
@@ -131,12 +137,12 @@ scroll_to "Gold Moulded"
 shot 08-history-below
 
 tap "Ideas"
-tap "Try it on Ediphone"
+tap "Try it on Voicewriter"
 expect "Dear sir" --contains && shot 09-idea
 tap "Close"
 
 tap "Shelf"
-expect "4 recordings" --contains && shot 10-shelf
+expect "5 recordings" --contains && shot 10-shelf
 tap "Play Daisy Bell"
 expect "Pause" && shot 11-daisy
 
