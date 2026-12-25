@@ -55,6 +55,26 @@ tap() {
   return 1
 }
 
+# uiautomator reads a screen only once it is still, and a turning machine never is. So while the app plays or records,
+# places are looked up beforehand with this, tapped with tap_at, and Android is asked whether there is sound.
+where_is() {
+  for _ in 1 2 3 4 5; do dump; find_node "$@" && return 0; sleep 1; done
+}
+tap_at() {
+  if [ -z "$2" ]; then fail "'$1' has no place on the screen"; return 1; fi
+  adb shell input tap $2; log "tap '$1' at $2"; sleep 1
+}
+picture() { sleep 1; adb exec-out screencap -p >"$OUT/$1.png"; log "screenshot $1.png"; }
+expect_sound() {
+  PID=$(adb shell pidof -s "$PKG" | tr -d '\r')
+  for _ in $(seq 1 20); do
+    if adb shell dumpsys audio | grep -q "/$PID state:started"; then log "ok: it plays"; return 0; fi
+    sleep 0.5
+  done
+  adb shell dumpsys audio | grep "AudioPlaybackConfiguration" | tail -5
+  fail "nothing plays"
+}
+
 # Waits up to 30 s for $1 to be on screen.
 expect() {
   for _ in $(seq 1 30); do
@@ -112,23 +132,29 @@ ACTIVITY=$(adb shell cmd package resolve-activity --brief "$PKG" | tail -n 1 | t
 log "launch $ACTIVITY"
 adb shell am start -W -n "$ACTIVITY" >/dev/null
 expect "Edison Voicewriter V.P." && shot 01-voicewriter
-tap "Play"
-expect "Pause" && shot 02-playing
-tap "Brown wax" && sleep 1 && shot 03-moved-to-wax
+WAX=$(where_is "Brown wax")
+PLAY=$(where_is "Play")
+tap_at Play "$PLAY"
+expect_sound && picture 02-playing
+tap_at "Brown wax" "$WAX"
+expect_sound && picture 03-moved-to-wax
+tap_at Pause "$PLAY"
 expect "Play"
+expect "Perfected phonograph"
+# The Voicewriter's card has moved out of sight.
+adb shell input swipe $((W / 4)) 498 $((W * 9 / 10)) 498 200; sleep 1
 tap "Voicewriter"
 expect "Edison Voicewriter V.P."
 
-# A second and a half of whatever the emulator's microphone hears, silence most likely.
-tap "Record"
-expect "Stop recording" && shot 04-recording
-sleep 1.5
+# A few seconds of whatever the emulator's microphone hears, silence most likely. Record turns into Stop.
+RECORD=$(where_is "Record")
+tap_at Record "$RECORD"
+sleep 3; picture 04-recording
+tap_at Stop "$RECORD"
+expect "Recording 1" && shot 05-recorded
 scroll_to "C  Correction"
 tap "C  Correction"
-expect "Correction at" --contains && shot 04-marked
-scroll_up; scroll_up
-tap "Stop recording"
-expect "Recording 1" && shot 05-recorded
+expect "Correction at" --contains && shot 05-marked
 
 tap "History"
 expect "Announced" && shot 06-history
@@ -144,7 +170,8 @@ tap "Close"
 tap "Shelf"
 expect "5 recordings" --contains && shot 10-shelf
 tap "Play Daisy Bell"
-expect "Pause" && shot 11-daisy
+expect_sound && picture 11-daisy
+sleep 25
 
 tap "Settings"
 tap "Dark" && shot 12-settings-dark
