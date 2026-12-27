@@ -1,0 +1,4 @@
+- Machines slide in from the side of their time when you change the medium
+- The groove rises when another recording is put on, and the record button swells with your voice
+- Unfolded, the groove lies right below the machine and more of the controls fit on the screen
+- The shelf shows what is on the machine, how far it has run, and can pause it
