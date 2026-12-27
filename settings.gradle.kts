@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MaterialPhonograph"
+rootProject.name = "Needle"
 include(":app")

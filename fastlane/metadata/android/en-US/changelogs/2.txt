@@ -1,0 +1,6 @@
+The Edison Voicewriter of 1953 and everything that led up to it, in Material You, for phones, foldables and tablets.
+
+- **Record on the red disc**, up to 15 minutes. The L and C tabs mark the index slip where a letter ends or something needs correcting, and a tap on a mark goes there.
+- **Hear the same recording on seven older media**, from the tinfoil of 1877 to the long-playing disc of 1926. Backwards, faster, slower, or turned by hand.
+- **The full history**: 29 moments from 1877 to 2015, each with its source, and the ten uses Edison foresaw in 1878.
+- **Private**: the app has no internet permission. Recordings leave the phone only when you share them.

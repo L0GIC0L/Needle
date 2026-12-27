@@ -92,7 +92,7 @@ fun SettingsScreen(app: PhonographModel) {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 LivingMark(72.dp)
                 Column(Modifier.padding(start = 16.dp)) {
-                    Text("Material Phonograph", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("Needle", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("No network, no account. Your voice stays on this phone.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

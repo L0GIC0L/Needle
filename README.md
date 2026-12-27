@@ -1,9 +1,9 @@
-# Material Phonograph
+# Needle
 
 The Edison Voicewriter of 1953 and everything that led up to it, in Material You, for Android. Record your voice on its red
 disc, then hear it on tinfoil, wax, celluloid and Diamond Disc, as it would have sounded since 1877. Then read how it all happened. Written in Kotlin with Jetpack Compose and
 Material 3 Expressive, in the look of [Classy Calc](https://github.com/L0GIC0L/Classy_Calc) and
-[Material Radar](https://github.com/L0GIC0L/material-radar).
+[Squall](https://github.com/L0GIC0L/material-radar).
 
 <p align="center">
   <img src="docs/pictures/studio_voicewriter.webp" width="24%" alt="The Edison Voicewriter with its red disc, index slip and L and C tabs">
@@ -53,9 +53,19 @@ It needs JDK 21 and the Android SDK 37.
 ./gradlew testDebugUnitTest -Proborazzi.test.record=true     # tests; pictures go to app/src/test/screenshots
 ```
 
-Every pull request builds an APK (artifact `material-phonograph-apk` of the workflow **Build APK**), and **Emulator QA**
+Every pull request builds an APK (artifact `needle-apk` of the workflow **Build APK**), and **Emulator QA**
 drives it on an emulator. These APKs are signed with a debug key that differs from machine to machine, so uninstall one
 before you install another. That also deletes the recordings in it.
+
+## Releasing
+
+1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`.
+2. Write what is new to `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
+3. Merge into `main`. The workflow **Release** tests, builds, signs and publishes the version, and tags it `vX.Y.Z`.
+   Changes that leave the version alone release nothing.
+
+The secret `RELEASE_KEY` holds the signing key in Base64, as in Classy Calc and Squall. Without it, or with another
+key than that of the latest release, nothing is published.
 
 ## How it works
 
