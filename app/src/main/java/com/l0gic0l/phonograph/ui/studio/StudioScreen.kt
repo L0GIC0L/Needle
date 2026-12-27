@@ -2,6 +2,18 @@
 
 package com.l0gic0l.phonograph.ui.studio
 
+import com.l0gic0l.phonograph.ui.expressive.PopIcon
+import com.l0gic0l.phonograph.ui.motion.decorativeMotion
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -148,8 +160,10 @@ fun StudioScreen(app: PhonographModel) {
                 Column(m.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Header(app)
                     Stand(app, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp))
+                    // Held sideways a phone has no height for it here.
+                    if (room != Room.RAIL) GrooveCard(app, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp))
                 }
-            }, second = { m -> Column(m.verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Media(app); Controls(app); About(app) } })
+            }, second = { m -> Column(m.verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Media(app); Controls(app, groove = room == Room.RAIL); About(app) } })
         }
     }
 }
@@ -220,16 +234,27 @@ private fun Stand(app: PhonographModel, modifier: Modifier) {
         turnable -> "Draw circles here to turn it by hand"
         else -> null
     }
-    Surface(modifier, shape = corner(32.dp), color = c.container.copy(alpha = 0.72f)) {
+    val ground by animateColorAsState(c.container, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "stand")
+    val moving = decorativeMotion()
+    val slide = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+    Surface(modifier, shape = corner(32.dp), color = ground.copy(alpha = 0.72f)) {
         Box {
-            MachineDrawing(
-                m, c, { turns }, { if (app.length > 0) (app.place / if (app.doing == Doing.RECORDING) m.seconds.toDouble() else app.length).toFloat() else 0f }, { app.level }, app.doing == Doing.RECORDING,
-                Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 30.dp).cranking(turnable, app).semantics {
+            // The next machine comes in from the side on which its medium stands in the row above.
+            AnimatedContent(
+                m, Modifier.fillMaxSize().cranking(turnable, app).semantics {
                     contentDescription = "${m.machineName}, ${m.year}"
                     stateDescription = state
                 },
+                transitionSpec = {
+                    val side = if (Medium.shown.indexOf(targetState) > Medium.shown.indexOf(initialState)) 1 else -1
+                    if (moving) (slideInHorizontally(slide) { side * it } + fadeIn()) togetherWith (slideOutHorizontally(slide) { -side * it } + fadeOut()) else fadeIn() togetherWith fadeOut()
+                },
+                label = "machine",
+            ) { shown -> MachineDrawing(
+                shown, tintOf(shown), { turns }, { if (app.length > 0) (app.place / if (app.doing == Doing.RECORDING) m.seconds.toDouble() else app.length).toFloat() else 0f }, { app.level }, app.doing == Doing.RECORDING,
+                Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 30.dp),
                 slip = { slipParts(app) },
-            )
+            ) }
             if (hint != null) Text(hint, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp, start = 12.dp, end = 12.dp), style = MaterialTheme.typography.labelMedium, color = c.onContainer, textAlign = TextAlign.Center)
         }
     }
@@ -304,35 +329,46 @@ private fun Modifier.cranking(enabled: Boolean, app: PhonographModel): Modifier 
     }
 }
 
-/** The groove, how far it has run, and the buttons. */
+/** The groove and how far it has run. The hills of another recording rise out of a flat groove. */
 @Composable
-private fun Controls(app: PhonographModel) {
+private fun GrooveCard(app: PhonographModel, modifier: Modifier = Modifier) {
     val c = tintOf(app.medium)
     val scheme = MaterialTheme.colorScheme
     val recording = app.doing == Doing.RECORDING
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AnimatedVisibility(app.idea != null) { app.idea?.let { Prompt(it, app::forgetIdea) } }
-        Surface(shape = corner(28.dp), color = scheme.surfaceContainer) {
-            Column {
-                GrooveDrawing(app.medium, c.strong, { app.groove }, { app.place }, Modifier.fillMaxWidth().height(76.dp).clipToBounds())
-                Row(Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (recording) "Recording…" else app.current?.name ?: "Nothing on the machine",
-                        Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        "${clock(app.place)} / ${clock(if (recording) app.medium.seconds.toDouble() else app.length)}",
-                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = scheme.onSurfaceVariant,
-                    )
-                }
-                val whole = if (recording) app.medium.seconds.toDouble() else app.length
-                Slider(
-                    if (whole > 0) (app.place / whole).toFloat().coerceIn(0f, 1f) else 0f, app::seek, enabled = !recording && app.current != null,
-                    colors = SliderDefaults.colors(thumbColor = c.strong, activeTrackColor = c.strong, inactiveTrackColor = c.container, disabledActiveTrackColor = scheme.error, disabledThumbColor = scheme.error),
-                    modifier = Modifier.padding(horizontal = 18.dp).semantics { contentDescription = "Place in the groove" },
+    val moving = decorativeMotion()
+    val rise = remember(app.current?.id) { Animatable(if (moving) 0f else 1f) }
+    val spring = MaterialTheme.motionScheme.slowSpatialSpec<Float>()
+    LaunchedEffect(rise) { rise.animateTo(1f, spring) }
+    Surface(modifier, shape = corner(28.dp), color = scheme.surfaceContainer) {
+        Column {
+            GrooveDrawing(app.medium, c.strong, { app.groove }, { app.place }, Modifier.fillMaxWidth().height(76.dp).clipToBounds(), rise = { if (recording) 1f else rise.value })
+            Row(Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (recording) "Recording…" else app.current?.name ?: "Nothing on the machine",
+                    Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "${clock(app.place)} / ${clock(if (recording) app.medium.seconds.toDouble() else app.length)}",
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"), color = scheme.onSurfaceVariant,
                 )
             }
+            val whole = if (recording) app.medium.seconds.toDouble() else app.length
+            Slider(
+                if (whole > 0) (app.place / whole).toFloat().coerceIn(0f, 1f) else 0f, app::seek, enabled = !recording && app.current != null,
+                colors = SliderDefaults.colors(thumbColor = c.strong, activeTrackColor = c.strong, inactiveTrackColor = c.container, disabledActiveTrackColor = scheme.error, disabledThumbColor = scheme.error),
+                modifier = Modifier.padding(horizontal = 18.dp).semantics { contentDescription = "Place in the groove" },
+            )
         }
+    }
+}
+
+/** The buttons and what they are set to, with the [groove] above them where it has no place of its own. */
+@Composable
+private fun Controls(app: PhonographModel, groove: Boolean = true) {
+    val c = tintOf(app.medium)
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        AnimatedVisibility(app.idea != null) { app.idea?.let { Prompt(it, app::forgetIdea) } }
+        if (groove) GrooveCard(app)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
             Backwards(app, c)
             RecordButton(app)
@@ -360,17 +396,21 @@ private fun Prompt(idea: Idea, onClose: () -> Unit) {
 }
 
 @Composable
-private fun RoundButton(label: String, caption: String, icon: ImageVector, size: Dp, container: Color, content: Color, shape: androidx.compose.ui.graphics.Shape, enabled: Boolean = true, state: String? = null, onClick: () -> Unit) {
+private fun RoundButton(label: String, caption: String, icon: ImageVector, size: Dp, container: Color, content: Color, shape: androidx.compose.ui.graphics.Shape, enabled: Boolean = true, state: String? = null, loud: () -> Float = { 0f }, onClick: () -> Unit) {
     val press = remember { MutableInteractionSource() }
     val scheme = MaterialTheme.colorScheme
     val back by animateColorAsState(if (enabled) container else scheme.surfaceContainerHigh, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "button")
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(
-            Modifier.size(size).pressScale(press, 0.9f).background(back, shape).clip(shape)
-                .clickable(press, androidx.compose.foundation.LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = label; if (state != null) stateDescription = state },
-            contentAlignment = Alignment.Center,
-        ) { Icon(icon, null, Modifier.size(size * 0.44f), tint = if (enabled) content else scheme.onSurfaceVariant.copy(alpha = 0.5f)) }
+        Box(contentAlignment = Alignment.Center) {
+            // It swells with the voice, behind the button.
+            Box(Modifier.size(size).graphicsLayer { scaleX = 1 + 0.4f * loud(); scaleY = scaleX; alpha = if (loud() > 0f) 0.3f else 0f }.background(back, shape))
+            Box(
+                Modifier.size(size).pressScale(press, 0.9f).background(back, shape).clip(shape)
+                    .clickable(press, androidx.compose.foundation.LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick)
+                    .semantics { contentDescription = label; if (state != null) stateDescription = state },
+                contentAlignment = Alignment.Center,
+            ) { PopIcon(icon, null, Modifier.size(size * 0.44f), tint = if (enabled) content else scheme.onSurfaceVariant.copy(alpha = 0.5f)) }
+        }
         // The button itself says its name to TalkBack.
         Text(caption, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant, maxLines = 1)
     }
@@ -385,10 +425,11 @@ private fun RecordButton(app: PhonographModel) {
         if (given) app.record() else app.tell("Recording needs the microphone. You can allow it in Android's settings for this app.")
     }
     val on = app.doing == Doing.RECORDING
+    val loud = animateFloatAsState(if (on && decorativeMotion()) app.level.coerceIn(0f, 1f) else 0f, MaterialTheme.motionScheme.fastEffectsSpec(), label = "loud")
     RoundButton(
         if (on) "Stop recording" else "Record", if (on) "Stop" else "Record", if (on) Icons.Rounded.Stop else Icons.Rounded.Mic, 92.dp,
         if (on) scheme.error else scheme.errorContainer, if (on) scheme.onError else scheme.onErrorContainer,
-        rememberMorphingShape(if (on) MaterialShapes.Cookie4Sided else MaterialShapes.Cookie9Sided, turn = if (on) 90f else 40f),
+        rememberMorphingShape(if (on) MaterialShapes.Cookie4Sided else MaterialShapes.Cookie9Sided, turn = if (on) 90f else 40f), loud = { loud.value },
     ) {
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         when {

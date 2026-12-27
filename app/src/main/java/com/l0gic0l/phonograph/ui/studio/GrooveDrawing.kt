@@ -21,15 +21,16 @@ private const val REACH = 1.1
 /**
  * The groove cut open lengthwise. Edison's needle went up and down, "hill and dale", and never sideways, so a loud
  * moment is a deep one. The needle stands in the middle and the groove runs past below it.
+ * The hills have [rise] of their height, 1 being all of it.
  */
 @Composable
-fun GrooveDrawing(medium: Medium, needle: Color, hills: () -> FloatArray, place: () -> Double, modifier: Modifier = Modifier) {
+fun GrooveDrawing(medium: Medium, needle: Color, hills: () -> FloatArray, place: () -> Double, modifier: Modifier = Modifier, rise: () -> Float = { 1f }) {
     Canvas(modifier) {
         val all = hills()
         val middle = place() * RATE / STEP
         val span = REACH * RATE / STEP
         val rest = size.height * 0.52f
-        val swing = size.height * 0.34f
+        val swing = size.height * 0.34f * rise()
         fun x(i: Int) = (size.width / 2 + (i - middle) / span * size.width / 2).toFloat()
         // Every other step is a hill and the ones between are dales.
         fun y(i: Int): Float {

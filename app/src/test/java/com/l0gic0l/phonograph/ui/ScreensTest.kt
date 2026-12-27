@@ -87,6 +87,36 @@ class ScreensTest {
         assertEquals(Medium.VOICEWRITER, app.medium)
     }
     @Test fun shelf() { start(); tab("Shelf"); shot("shelf"); compose.onNodeWithText("Daisy Bell").performClick(); compose.waitUntil(10_000) { app.current?.name == "Daisy Bell" } }
+    @Test fun shelfWhilePlaying() {
+        mouth.paused = 160; start(tune = "Daisy")
+        compose.mainClock.autoAdvance = false
+        app.togglePlay()
+        repeat(60) { compose.mainClock.advanceTimeBy(32); Thread.sleep(5); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
+        compose.onNodeWithText("Shelf").performClick()
+        repeat(40) { compose.mainClock.advanceTimeBy(32); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
+        shot("shelf_playing")
+        compose.onNodeWithContentDescription("Pause Daisy Bell").assertExists()
+    }
+    @Test fun emptyShelf() {
+        start(tune = null); app.recordings.toList().forEach { app.delete(it) }; compose.waitForIdle(); tab("Shelf"); shot("shelf_empty")
+        compose.onNodeWithText("Record something", substring = true).assertExists()
+    }
+
+    /** One machine leaves on the left while the next comes in from the right, and it stands still in the end. */
+    @Test fun changingTheMachine() {
+        start(UiPrefs(dynamicColor = false, theme = ThemeMode.LIGHT, backdrop = com.l0gic0l.phonograph.data.Backdrop.NONE), tune = null)
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { app.pick(Medium.TINFOIL) }
+        repeat(7) { compose.mainClock.advanceTimeByFrame(); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
+        shot("studio_changing")
+        compose.mainClock.autoAdvance = true; compose.waitForIdle(); shot("studio_changed")
+        compose.onNodeWithContentDescription("The first phonograph, 1877").assertExists()
+        assertEquals(Medium.TINFOIL, app.medium)
+    }
+    @Test @Config(qualifiers = "w841dp-h701dp-xhdpi") fun shelfUnfolded() { start(); tab("Shelf"); shot("wide_shelf") }
+    @Test @Config(qualifiers = "w841dp-h701dp-xhdpi") fun historyUnfolded() { start(); tab("History"); shot("wide_history") }
+    @Test @Config(qualifiers = "w841dp-h701dp-xhdpi") fun settingsUnfolded() { start(); tab("Settings"); shot("wide_settings") }
+
     @Test fun settings() { start(); tab("Settings"); shot("settings") }
 
     @Test @Config(qualifiers = "w891dp-h411dp-xxhdpi") fun landscape() { start(tune = null); shot("wide_landscape") }

@@ -1,5 +1,13 @@
 package com.l0gic0l.phonograph.ui.shelf
 
+import com.l0gic0l.phonograph.ui.expressive.PopIcon
+import com.l0gic0l.phonograph.ui.expressive.ShapeBadge
+import com.l0gic0l.phonograph.ui.expressive.Badge
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.ui.text.style.TextAlign
+import com.l0gic0l.phonograph.ui.Doing
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -84,12 +92,16 @@ fun ShelfScreen(app: PhonographModel, onOpen: (Recording, Boolean) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (all.isEmpty()) item {
-                Text("Record something on the first page and it will stand here. Recordings never leave the phone unless you share them.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+                Column(Modifier.widthIn(max = 420.dp).padding(horizontal = 16.dp, vertical = 72.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+                    ShapeBadge(Icons.Rounded.Album, Badge.COOKIE, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, size = 112.dp)
+                    Text("Record something on the first page and it will stand here. Recordings never leave the phone unless you share them.", style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+                }
             }
             itemsIndexed(all, key = { _, r -> r.id }) { i, r ->
+                val here = app.current?.id == r.id
                 Row(
-                    r, i, all.size, Modifier.animateItem().widthIn(max = 720.dp),
-                    onOpen = { onOpen(r, false) }, onPlay = { onOpen(r, true) }, onRename = { renaming = r.id },
+                    r, i, all.size, here, here && app.doing == Doing.PLAYING, { if (app.length > 0) (app.place / app.length).toFloat() else 0f }, Modifier.animateItem().widthIn(max = 720.dp),
+                    onOpen = { onOpen(r, false) }, onPlay = { if (here && app.doing == Doing.PLAYING) app.togglePlay() else onOpen(r, true) }, onRename = { renaming = r.id },
                     onShare = { app.export(r) { share(context, it, app) } }, onDelete = { app.delete(r) },
                 )
             }
@@ -109,23 +121,26 @@ private fun share(context: Context, file: File, app: PhonographModel) {
     }
 }
 
+/** One recording. The one on the machine is [here]: it has the color of its medium, and its outline is filled as [far] as it has run. */
 @Composable
-private fun Row(r: Recording, index: Int, count: Int, modifier: Modifier, onOpen: () -> Unit, onPlay: () -> Unit, onRename: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
+private fun Row(r: Recording, index: Int, count: Int, here: Boolean, playing: Boolean, far: () -> Float, modifier: Modifier, onOpen: () -> Unit, onPlay: () -> Unit, onRename: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
     val medium = Medium.of(r.medium)
     val c = tintOf(medium)
     val scheme = MaterialTheme.colorScheme
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     var menu by remember { mutableStateOf(false) }
-    Surface(modifier.fillMaxWidth().arriving(index), shape = pressedStackShape(index, count, pressed), color = scheme.surfaceContainer) {
+    val ground by animateColorAsState(if (here) c.container else scheme.surfaceContainer, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "row")
+    val ink = if (here) c.onContainer else scheme.onSurface
+    Surface(modifier.fillMaxWidth().arriving(index), shape = pressedStackShape(index, count, pressed), color = ground, contentColor = ink) {
         Row(Modifier.clickable(press, LocalIndication.current, role = Role.Button, onClickLabel = "Put on the machine", onClick = onOpen).padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            MediumBadge(medium, c.container, active = pressed)
+            MediumBadge(medium, if (here) scheme.surfaceContainerLowest else c.container, active = pressed || here)
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(r.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${medium.label} · ${clock(r.seconds)} · ${madeOn(r)}", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Outline(r.outline, c.strong, Modifier.fillMaxWidth().height(26.dp).padding(top = 6.dp))
+                Text("${medium.label} · ${clock(r.seconds)} · ${madeOn(r)}", style = MaterialTheme.typography.bodySmall, color = if (here) ink else scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Outline(r.outline, c.strong, { if (here && far() > 0f) far() else 1f }, Modifier.fillMaxWidth().height(26.dp).padding(top = 6.dp))
             }
-            FilledIconButton(onPlay, colors = IconButtonDefaults.filledIconButtonColors(c.strong, c.onStrong)) { Icon(Icons.Rounded.PlayArrow, "Play ${r.name}") }
+            FilledIconButton(onPlay, colors = IconButtonDefaults.filledIconButtonColors(c.strong, c.onStrong)) { PopIcon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "${if (playing) "Pause" else "Play"} ${r.name}") }
             Box {
                 IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "More for ${r.name}") }
                 DropdownMenu(menu, { menu = false }) {
@@ -139,16 +154,17 @@ private fun Row(r: Recording, index: Int, count: Int, modifier: Modifier, onOpen
 }
 
 private fun madeOn(r: Recording): String =
-    if (r.madeAt == 0L) "Came with the app" else DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochMilli(r.madeAt).atZone(ZoneId.systemDefault()))
+    if (r.madeAt == 0L) "Included" else DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(Instant.ofEpochMilli(r.madeAt).atZone(ZoneId.systemDefault()))
 
 @Composable
-private fun Outline(bars: List<Int>, color: Color, modifier: Modifier) {
+private fun Outline(bars: List<Int>, color: Color, far: () -> Float, modifier: Modifier) {
     Canvas(modifier) {
         val step = size.width / bars.size
+        val upTo = far()
         bars.forEachIndexed { i, b ->
             val h = (b / 100f * size.height).coerceAtLeast(step * 0.5f) - step * 0.5f
             val x = (i + 0.5f) * step
-            drawLine(color, Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2), step * 0.5f, StrokeCap.Round)
+            drawLine(if ((i + 0.5f) / bars.size <= upTo) color else color.copy(alpha = 0.35f), Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2), step * 0.5f, StrokeCap.Round)
         }
     }
 }
