@@ -1,4 +1,6 @@
-# Material Phonograph: design
+# Needle: design
+
+The app was called Material Phonograph until its first release.
 
 A fun Material You app that shows what Edison's voice recorder, the phonograph, could do, and tells its whole
 history. It takes its look from Classy Calc and Material Radar: expressive shapes, tonal stacks, springs, and

@@ -37,14 +37,14 @@ jobs:
         run: |
           ./gradlew assembleRelease -PdebugSigned
           mkdir apk
-          cp app/build/outputs/apk/release/app-release.apk apk/material-phonograph.apk
+          cp app/build/outputs/apk/release/app-release.apk apk/needle.apk
 
       # The account's room for these files is shared with other repositories, and GitHub refuses the upload once it is
       # full. That says nothing about the app, so it does not fail the check; the steps above still do.
       - uses: actions/upload-artifact@v6
         continue-on-error: true
         with:
-          name: material-phonograph-apk
+          name: needle-apk
           retention-days: 7
           path: apk
 

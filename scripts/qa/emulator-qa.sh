@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Drives Material Phonograph on a running emulator with adb: plays a tune, moves it to another medium, records and marks it,
+# Drives Needle on a running emulator with adb: plays a tune, moves it to another medium, records and marks it,
 # walks through the history, the ideas, the shelf and the settings, and starts the app again.
 # Usage: emulator-qa.sh <apk> <output dir>. Exits 1 if any step failed, or the app crashed or hung.
 set -u

@@ -22,7 +22,7 @@ case ${1:-} in
     IN=$2 OUT=$3 KEY=$4 OLD=$5
     TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -n 1)
     cert() { "$TOOLS/apksigner" verify --print-certs "$1" | sed -nE 's/.*certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p' | sort -u; }
-    APK=$OUT/material-phonograph-$VERSION.apk
+    APK=$OUT/needle-$VERSION.apk
     mkdir -p "$OUT"
     # The password is the one of every debug key. What must stay secret is the file.
     "$TOOLS/apksigner" sign --ks "$KEY" --ks-pass pass:android --out "$APK" "$IN" ||
@@ -41,7 +41,7 @@ case ${1:-} in
     [[ $badge == *"versionCode='$CODE' versionName='$VERSION'"* ]] || die "the APK is not version $VERSION: $badge"
     cat "$NEWS" - >"$OUT/notes.md" <<END
 
-**To install** (Android 8.0 or later): download \`material-phonograph-$VERSION.apk\` below, open it, and allow the browser to install apps if Android asks. It installs over older releases and keeps recordings and settings.
+**To install** (Android 8.0 or later): download \`needle-$VERSION.apk\` below, open it, and allow the browser to install apps if Android asks. It installs over older releases and keeps recordings and settings.
 
 The test builds have another signature. Uninstall one before you install this; that deletes the recordings in it, so share the ones you want to keep first.
 END
