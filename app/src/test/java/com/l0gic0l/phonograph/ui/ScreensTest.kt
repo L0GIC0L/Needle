@@ -72,6 +72,22 @@ class ScreensTest {
         shot("studio_voicewriter_dark")
         compose.onNodeWithContentDescription("Correction at", substring = true).performScrollTo(); shot("studio_voicewriter_slip")
     }
+    @Test fun aWishFromOutsideRecordsFromAnyScreen() {
+        org.robolectric.Shadows.shadowOf(compose.activity.application).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        ear.paused = 80; start(tune = null); tab("Settings")
+        midway("studio_wish") { app.wishToRecord() }
+        assertEquals(Doing.RECORDING, app.doing)
+        compose.onNodeWithContentDescription("Stop recording").assertExists()
+    }
+    @Test fun widget() {
+        val c = compose.activity
+        for ((n, w) in listOf("wide" to 160, "small" to 70)) {
+            val v = android.view.LayoutInflater.from(c).inflate(com.l0gic0l.phonograph.R.layout.widget_record, null)
+            if (n == "small") v.findViewById<android.view.View>(com.l0gic0l.phonograph.R.id.label).visibility = android.view.View.GONE
+            compose.runOnUiThread { c.setContentView(android.widget.FrameLayout(c).apply { addView(v, (w * 3), 70 * 3) }) }
+            compose.waitForIdle(); v.captureRoboImage("src/test/screenshots/widget_$n.png")
+        }
+    }
     @Test fun voicewriterRecording() { ear.paused = 80; start(tune = null); midway("studio_voicewriter_recording") { app.record() } }
     @Test fun discPlaying() { mouth.paused = 40; start(); app.pick(Medium.DIAMOND_DISC); midway("studio_disc_playing") { app.togglePlay() } }
     @Test fun waxRecording() { ear.paused = 80; start(); app.pick(Medium.BROWN_WAX); midway("studio_wax_recording") { app.record() } }

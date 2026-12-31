@@ -229,6 +229,18 @@ sleep 3; shot 13-landscape
 adb shell settings put system user_rotation 0
 sleep 2
 
+# The quick tile opens the app recording, from any screen and out of the home screen.
+adb shell cmd statusbar add-tile "$PKG/com.l0gic0l.phonograph.RecordTile"; sleep 2
+tap "Shelf"
+adb shell input keyevent KEYCODE_HOME; sleep 2
+adb shell cmd statusbar click-tile "$PKG/com.l0gic0l.phonograph.RecordTile"
+sleep 8; picture 13-from-the-tile
+# Out of sight the app stops, and keeps what it has: the proof that it did record.
+adb shell input keyevent KEYCODE_HOME; sleep 2
+adb shell am start -W -n "$ACTIVITY" >/dev/null
+tap "Shelf"
+expect "Recording 2" && shot 13-recorded-from-the-tile
+
 # Closed and opened again, the recording is still there.
 app_log
 adb shell am force-stop "$PKG"

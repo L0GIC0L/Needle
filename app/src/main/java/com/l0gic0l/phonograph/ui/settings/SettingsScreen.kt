@@ -85,6 +85,14 @@ import com.l0gic0l.phonograph.ui.expressive.rememberMorphingShape
 import com.l0gic0l.phonograph.ui.expressive.stackShape
 import com.l0gic0l.phonograph.ui.motion.decorativeMotion
 import com.l0gic0l.phonograph.ui.theme.tint
+import android.app.StatusBarManager
+import android.content.ComponentName
+import android.content.Context
+import android.graphics.drawable.Icon as AndroidIcon
+import android.os.Build
+import androidx.annotation.RequiresApi
+import com.l0gic0l.phonograph.R
+import com.l0gic0l.phonograph.RecordTile
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 
@@ -93,7 +101,8 @@ fun SettingsScreen(app: PhonographModel) {
     val p = app.prefs
     fun set(next: UiPrefs) = app.update(next)
     val links = LocalUriHandler.current
-    val files = LocalContext.current.applicationContext.contentResolver
+    val context = LocalContext.current
+    val files = context.applicationContext.contentResolver
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { to -> if (to != null) app.backUp { files.openOutputStream(to, "wt") } }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> if (from != null) app.restore { files.openInputStream(from) } }
     PageScaffold("Settings", null) { page ->
@@ -136,12 +145,21 @@ fun SettingsScreen(app: PhonographModel) {
                 { ActionRow("Back up the shelf", "All recordings, names and marks in one file", Icons.Rounded.FileUpload) { save.launch("Needle ${LocalDate.now()}.zip") } },
                 { ActionRow("Bring back a backup", "Adds what is missing here, and changes nothing else", Icons.Rounded.FileDownload) { open.launch(arrayOf("application/zip", "application/octet-stream")) } },
             )
+            if (Build.VERSION.SDK_INT >= 33) Section(
+                "At hand", 100f,
+                { ActionRow("Add the quick tile", "Swipe down and tap Record. There is a widget for the home screen too.", Icons.Rounded.Mic) { addTile(context) } },
+            )
             Section("Where the history comes from", 110f, *Source.entries.map<Source, @Composable () -> Unit> { s ->
                 { ActionRow(s.label, null, Icons.AutoMirrored.Rounded.MenuBook) { runCatching { links.openUri(s.url) } } }
             }.toTypedArray())
         }
     }
 }
+
+/** Android itself asks whether the tile may be added. */
+@RequiresApi(33)
+private fun addTile(context: Context) = context.getSystemService(StatusBarManager::class.java)
+    .requestAddTileService(ComponentName(context, RecordTile::class.java), context.getString(R.string.record), AndroidIcon.createWithResource(context, R.drawable.ic_mic), context.mainExecutor) {}
 
 @Composable
 private fun Section(title: String, turn: Float, vararg rows: @Composable () -> Unit) {

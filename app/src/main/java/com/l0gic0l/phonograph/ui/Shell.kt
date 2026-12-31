@@ -64,6 +64,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -78,6 +79,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import com.l0gic0l.phonograph.ui.adaptive.Fold
 import com.l0gic0l.phonograph.ui.adaptive.LocalFold
 import com.l0gic0l.phonograph.ui.adaptive.LocalRoom
@@ -92,6 +95,7 @@ import com.l0gic0l.phonograph.ui.motion.AnimationSpeed
 import com.l0gic0l.phonograph.ui.settings.SettingsScreen
 import com.l0gic0l.phonograph.ui.shelf.ShelfScreen
 import com.l0gic0l.phonograph.ui.studio.StudioScreen
+import com.l0gic0l.phonograph.ui.studio.rememberRecord
 import com.l0gic0l.phonograph.ui.theme.LocalDark
 import com.l0gic0l.phonograph.ui.theme.PhonographTheme
 import com.l0gic0l.phonograph.ui.theme.corner
@@ -140,6 +144,10 @@ private fun Frame(app: PhonographModel) {
         }
     }
     LaunchedEffect(app) { app.arrivals.collect { spot = Spot.STUDIO } }
+    val record by rememberUpdatedState(rememberRecord(app))
+    val life = LocalLifecycleOwner.current.lifecycle
+    // Android gives the microphone only to an app in sight.
+    LaunchedEffect(app, life) { app.wishes.collect { spot = Spot.STUDIO; life.withResumed { record() } } }
     BackHandler(spot != Spot.STUDIO) { spot = Spot.STUDIO }
     val wide = room == Room.RAIL || room == Room.PAIR || room == Room.BOOK
     // Five names side by side have no room for the largest letters.

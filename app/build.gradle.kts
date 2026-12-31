@@ -13,8 +13,8 @@ android {
         applicationId = "io.github.l0gic0l.phonograph"
         minSdk = 26
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.7.0"
+        versionCode = 9
+        versionName = "1.8.0"
     }
 
     buildTypes {

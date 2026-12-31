@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@drawable/ic_mic_round"
+        android:shortcutId="record"
+        android:shortcutLongLabel="@string/record_long"
+        android:shortcutShortLabel="@string/record">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.l0gic0l.phonograph.Record"
+            android:targetPackage="io.github.l0gic0l.phonograph" />
+    </shortcut>
+</shortcuts>

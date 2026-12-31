@@ -141,12 +141,19 @@ class PhonographModel(
     @Volatile private var stylus: Stylus? = null
     @Volatile private var stopping = false
 
-    init {
-        viewModelScope.launch {
-            val all = withDisk { shelf.open() } ?: return@launch
-            recordings = all
-            if (current == null) all.firstOrNull()?.let { load(it) }
-        }
+    private val wished = Channel<Unit>(Channel.CONFLATED)
+
+    /** Tells when a recording was asked for outside the app's own screens. They ask for the microphone and begin. */
+    val wishes = wished.receiveAsFlow()
+
+    private val opening = viewModelScope.launch {
+        val all = withDisk { shelf.open() } ?: return@launch
+        recordings = all
+        if (current == null) all.firstOrNull()?.let { load(it) }
+    }
+
+    fun wishToRecord() {
+        viewModelScope.launch { opening.join(); if (doing != Doing.RECORDING) wished.trySend(Unit) }
     }
 
     private suspend fun <T> withDisk(work: () -> T): T? = try {

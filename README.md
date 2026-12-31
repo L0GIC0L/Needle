@@ -35,7 +35,7 @@ Material 3 Expressive, in the look of [Classy Calc](https://github.com/L0GIC0L/C
 | **Wear** | Every play wears the recording: foil lasts a few plays, celluloid hundreds. "Cut afresh" makes it new. |
 | **History** | 29 moments from the summer of 1877 to 2015, by chapter. Each names its source and most lead to the machine of the time. |
 | **Ideas** | The ten uses Edison foresaw in 1878, what became of each, and a line to say to try it. |
-| **Shelf** | Every recording: rename, trim and delete with undo, share as a WAV file with the sound of its medium, or of all eight in a row, or as a video of the machine at work. Back up all of it into one file, and bring it back on another phone. Four tunes are there from the start, so nothing needs a microphone. |
+| **Shelf** | Every recording: rename, trim and delete with undo, share as a WAV file with the sound of its medium, or of all eight in a row, or as a video of the machine at work. Back up all of it into one file, and bring it back on another phone. A quick tile, a widget and a shortcut on the icon open the app recording. Four tunes are there from the start, so nothing needs a microphone. |
 | **Settings** | Wallpaper colors or an accent of your own, palette, contrast, corners, shapes, motion, background, and how much hiss you want. |
 
 It lays itself out for phones, phones on their side, foldables and tablets, and stands like a laptop on a half-folded phone.
