@@ -39,6 +39,30 @@ fun fillGroove(samples: ShortArray): ShortArray {
     return ShortArray(samples.size) { (samples[it] * gain).toInt().toShort() }
 }
 
+/** Where the sound in [hills] begins and ends, in seconds, with a breath to either side. All of it when nothing stands out. */
+fun soundIn(hills: FloatArray): Pair<Double, Double> {
+    val step = STEP.toDouble() / RATE
+    val whole = 0.0 to hills.size * step
+    // A click is no sound: a good part of the steps around it must be loud too.
+    val least = maxOf(0.015f, (hills.maxOrNull() ?: 0f) * 0.07f)
+    fun sounds(i: Int) = hills[i] >= least && (i - 3..i + 3).count { hills.getOrElse(it) { 0f } >= least } >= 4
+    val first = hills.indices.firstOrNull(::sounds) ?: return whole
+    val last = hills.indices.last(::sounds)
+    return maxOf(0.0, first * step - 0.15) to minOf(whole.second, (last + 1) * step + 0.25)
+}
+
+/** The part of [samples] between two places in seconds. Its ends swell and fade for a moment, so that they don't click. */
+fun cutOut(samples: ShortArray, from: Double, to: Double): ShortArray {
+    val a = (from * RATE).toInt().coerceIn(0, samples.size)
+    val out = samples.copyOfRange(a, (to * RATE).toInt().coerceIn(a, samples.size))
+    val soft = minOf(RATE / 200, out.size / 2)
+    for (i in 0 until soft) {
+        if (a > 0) out[i] = (out[i] * i / soft).toShort()
+        if (a + out.size < samples.size) out[out.size - 1 - i] = (out[out.size - 1 - i] * i / soft).toShort()
+    }
+    return out
+}
+
 /** "1:05" */
 fun clock(seconds: Double): String {
     val s = seconds.toInt().coerceAtLeast(0)

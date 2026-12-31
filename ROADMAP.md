@@ -4,11 +4,10 @@ Small releases, one idea each. The order can change. What is done is in the [rel
 
 ## Now
 
-- **1.3: Your own sounds.** Bring music, voice messages and the sound of videos to the machine, from the phone or shared from another app.
+- **1.4: Trim.** Cut the silence or a false start off either end of a recording, with a way back.
 
 ## Next
 
-- **1.4: Trim.** Cut the silence or a false start off either end of a recording, with a way back.
 - **1.5: Then and now.** Hold a button to hear the clean recording, let go to hear the medium. Share one sound on several media in a row, from tinfoil to disc.
 - **1.6: A picture to share.** A short video of the machine turning with the sound on it, for apps that take no sound files.
 

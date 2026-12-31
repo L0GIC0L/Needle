@@ -135,7 +135,7 @@ private fun Frame(app: PhonographModel) {
         app.messages.collect { m ->
             val answer = bar.showSnackbar(m.text, if (m.undo == null) null else "Undo", duration = if (m.undo == null) SnackbarDuration.Short else SnackbarDuration.Long)
             if (answer == SnackbarResult.ActionPerformed) m.undo?.invoke()
-            app.settleDeletes()
+            app.settleDeletes(m)
         }
     }
     LaunchedEffect(app) { app.arrivals.collect { spot = Spot.STUDIO } }

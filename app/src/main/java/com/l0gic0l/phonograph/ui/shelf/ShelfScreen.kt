@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentCut
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -89,6 +90,7 @@ fun ShelfScreen(app: PhonographModel, onOpen: (Recording, Boolean) -> Unit) {
     val all = app.recordings
     val context = LocalContext.current
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
+    var trimming by rememberSaveable { mutableStateOf<String?>(null) }
     val length = clock(all.sumOf { it.seconds })
     // Videos too, as their sound can be played like any other.
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(app::bring) }
@@ -109,12 +111,13 @@ fun ShelfScreen(app: PhonographModel, onOpen: (Recording, Boolean) -> Unit) {
                 val here = app.current?.id == r.id
                 Row(
                     r, i, all.size, here, here && app.doing == Doing.PLAYING, { if (app.length > 0) (app.place / app.length).toFloat() else 0f }, Modifier.animateItem().widthIn(max = 720.dp),
-                    onOpen = { onOpen(r, false) }, onPlay = { if (here && app.doing == Doing.PLAYING) app.togglePlay() else onOpen(r, true) }, onRename = { renaming = r.id },
+                    onOpen = { onOpen(r, false) }, onPlay = { if (here && app.doing == Doing.PLAYING) app.togglePlay() else onOpen(r, true) }, onRename = { renaming = r.id }, onTrim = { trimming = r.id },
                     onShare = { app.export(r) { share(context, it, app) } }, onDelete = { app.delete(r) },
                 )
             }
         }
     }
+    all.firstOrNull { it.id == trimming }?.let { r -> Trim(app, r) { trimming = null } }
     all.firstOrNull { it.id == renaming }?.let { r -> Rename(r, { renaming = null }) { app.rename(r, it); renaming = null } }
 }
 
@@ -131,7 +134,7 @@ private fun share(context: Context, file: File, app: PhonographModel) {
 
 /** One recording. The one on the machine is [here]: it has the color of its medium, and its outline is filled as [far] as it has run. */
 @Composable
-private fun Row(r: Recording, index: Int, count: Int, here: Boolean, playing: Boolean, far: () -> Float, modifier: Modifier, onOpen: () -> Unit, onPlay: () -> Unit, onRename: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
+private fun Row(r: Recording, index: Int, count: Int, here: Boolean, playing: Boolean, far: () -> Float, modifier: Modifier, onOpen: () -> Unit, onPlay: () -> Unit, onRename: () -> Unit, onTrim: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
     val medium = Medium.of(r.medium)
     val c = tintOf(medium)
     val scheme = MaterialTheme.colorScheme
@@ -153,6 +156,7 @@ private fun Row(r: Recording, index: Int, count: Int, here: Boolean, playing: Bo
                 IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "More for ${r.name}") }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text("Rename") }, { menu = false; onRename() }, leadingIcon = { Icon(Icons.Rounded.Edit, null) })
+                    DropdownMenuItem({ Text("Trim") }, { menu = false; onTrim() }, leadingIcon = { Icon(Icons.Rounded.ContentCut, null) })
                     DropdownMenuItem({ Text("Share as heard on ${medium.label}") }, { menu = false; onShare() }, leadingIcon = { Icon(Icons.Rounded.Share, null) })
                     DropdownMenuItem({ Text("Delete") }, { menu = false; onDelete() }, leadingIcon = { Icon(Icons.Rounded.Delete, null) })
                 }

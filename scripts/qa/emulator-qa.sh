@@ -192,6 +192,12 @@ if [ -z "$SONG" ]; then fail "the phone does not list the sound"; else
   adb logcat -d -s Needle | tail -5 | tee -a "$OUT/steps.txt"
 fi
 
+tap "Shelf"
+tap "More for two-tones"
+tap "Trim"
+expect "in all" --contains && shot 11-trim
+back
+
 tap "Settings"
 tap "Dark" && shot 12-settings-dark
 tap "Recorder"
