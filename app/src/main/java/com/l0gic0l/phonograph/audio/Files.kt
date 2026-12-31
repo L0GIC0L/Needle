@@ -11,6 +11,7 @@ import android.util.Log
 import com.l0gic0l.phonograph.core.RATE
 import com.l0gic0l.phonograph.core.Resampler
 import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -45,6 +46,9 @@ class PhoneFiles(private val context: Context) : Loader {
             val sound = decode(source, made, format, seconds, minOf(length, seconds.toDouble()), onFar)
             if (sound.isEmpty()) throw IOException("There is no sound in this file")
             return Brought(name, sound, sound.size >= seconds * RATE && length > seconds + 0.5)
+        } catch (e: CancellationException) {
+            // Java counts it among the wrong states below.
+            throw e
         } catch (e: IllegalArgumentException) {
             Log.w("Needle", "A sound could not be read", e)
             throw IOException("This kind of file cannot be played here", e)
