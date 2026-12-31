@@ -175,6 +175,23 @@ tap "Play Daisy Bell"
 expect_sound && picture 11-daisy
 sleep 25
 
+# Another app shares a sound: stereo, compressed, and at another rate than the app's own.
+adb push "$HERE/two-tones.m4a" /sdcard/Music/two-tones.m4a >/dev/null
+# Without a scan the phone's list of music does not know it.
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Music/two-tones.m4a >/dev/null
+for _ in $(seq 1 10); do
+  SONG=$(adb shell "content query --uri content://media/external/audio/media --projection _id:_display_name" | grep two-tones | sed 's/.*_id=\([0-9]*\).*/\1/' | head -1 | tr -d '\r')
+  [ -n "$SONG" ] && break
+  sleep 1
+done
+if [ -z "$SONG" ]; then fail "the phone does not list the sound"; else
+  # An app that shares grants the right to read along with the address. From the shell that works for the data of an intent only.
+  adb shell am start -W -n "$ACTIVITY" -a android.intent.action.SEND -d "content://media/external/audio/media/$SONG" -t audio/mp4 --eu android.intent.extra.STREAM "content://media/external/audio/media/$SONG" --grant-read-uri-permission >"$OUT/share.txt" 2>&1
+  grep -iE "error|exception" "$OUT/share.txt" | tee -a "$OUT/steps.txt"
+  expect "two-tones" && expect "0:06" --contains && shot 11-shared-sound
+  adb logcat -d -s Needle | tail -5 | tee -a "$OUT/steps.txt"
+fi
+
 tap "Settings"
 tap "Dark" && shot 12-settings-dark
 tap "Recorder"

@@ -1,5 +1,6 @@
 package com.l0gic0l.phonograph.ui
 
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -9,6 +10,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.l0gic0l.phonograph.audio.Ear
+import com.l0gic0l.phonograph.audio.Loader
 import com.l0gic0l.phonograph.audio.Mouth
 import com.l0gic0l.phonograph.core.Medium
 import com.l0gic0l.phonograph.core.RATE
@@ -50,6 +52,7 @@ class PhonographModel(
     private val mouth: Mouth,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = System::currentTimeMillis,
+    private val loader: Loader = Loader { _, _, _ -> throw IOException("This file cannot be opened") },
 ) : ViewModel() {
     private val shelf = Shelf(File(folder, "shelf"))
     private val prefsFile = PrefsFile(File(folder, "settings.json"))
@@ -91,6 +94,15 @@ class PhonographModel(
     /** What Edison would have you say, while an idea is being tried. */
     var idea by mutableStateOf<Idea?>(null)
         private set
+
+    /** How far a sound from elsewhere has been brought in, from 0 to 1, or null while there is none. */
+    var bringing by mutableStateOf<Float?>(null)
+        private set
+    private val came = Channel<Unit>(Channel.CONFLATED)
+
+    /** Tells when a sound from elsewhere stands on the machine. */
+    val arrivals = came.receiveAsFlow()
+    private var fetch: Job? = null
 
     private var newMarks by mutableStateOf<List<Mark>>(emptyList())
 
@@ -337,6 +349,33 @@ class PhonographModel(
         if (full) said.trySend(Message("${on.label} is full after ${lengthOf(on.seconds)}"))
         if (prefs.playBack) playNow()
     }
+
+    /** Cuts the sound of a file on the phone into the medium on the machine, and puts it on the shelf. */
+    fun bring(from: Uri) {
+        if (doing == Doing.RECORDING) { tell("Finish the recording first"); return }
+        val before = fetch
+        fetch = viewModelScope.launch {
+            before?.cancel(); before?.join()
+            bringing = 0f
+            try {
+                val sound = withContext(io) { loader.load(from, Medium.entries.maxOf { it.seconds }) { bringing = it } }
+                val loud = withContext(io) { fillGroove(sound.samples) }
+                if (loud.size < RATE / 3) throw IOException("Too short to keep")
+                val made = withDisk { shelf.add(loud, sound.name.ifEmpty { nextName() }, medium, now()) } ?: return@launch
+                recordings = listOf(made) + recordings
+                keepList()
+                if (sound.cut) tell("Only the first ${lengthOf(sound.samples.size / RATE)} fit")
+                take(made, false)
+                came.trySend(Unit)
+            } catch (e: IOException) {
+                tell(e.message ?: "This file cannot be opened")
+            } finally {
+                bringing = null
+            }
+        }
+    }
+
+    fun stopBringing() { fetch?.cancel() }
 
     private fun nextName(): String {
         val taken = recordings.mapNotNull { Regex("""Recording (\d+)""").matchEntire(it.name)?.groupValues?.get(1)?.toIntOrNull() }

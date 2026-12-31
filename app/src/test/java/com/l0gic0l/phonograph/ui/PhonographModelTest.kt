@@ -1,5 +1,8 @@
 package com.l0gic0l.phonograph.ui
 
+import android.net.Uri
+import com.l0gic0l.phonograph.audio.Brought
+import com.l0gic0l.phonograph.audio.Loader
 import com.l0gic0l.phonograph.core.Medium
 import com.l0gic0l.phonograph.core.RATE
 import com.l0gic0l.phonograph.core.Wav
@@ -7,7 +10,9 @@ import com.l0gic0l.phonograph.data.Tab
 import com.l0gic0l.phonograph.data.UiPrefs
 import com.l0gic0l.phonograph.data.ideas
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -23,19 +28,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.junit.rules.TemporaryFolder
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class PhonographModelTest {
     @get:Rule val folder = TemporaryFolder()
     private val main = StandardTestDispatcher()
     private val ear = TestEar()
     private val mouth = TestMouth()
 
+    private var loader = Loader { _, _, _ -> throw IOException("This file cannot be opened") }
+
     @Before fun begin() = Dispatchers.setMain(main)
     @After fun end() = Dispatchers.resetMain()
 
-    private fun model() = PhonographModel(folder.root, File(folder.root, "shared"), ear, mouth, main) { 1_700_000_000_000 }
+    private fun model() = PhonographModel(folder.root, File(folder.root, "shared"), ear, mouth, main, { 1_700_000_000_000 }, { uri, seconds, far -> loader.load(uri, seconds, far) })
     private fun test(body: suspend TestScope.(PhonographModel) -> Unit) = runTest(main) { val m = model(); advanceUntilIdle(); m.take(m.recordings.first { it.name.startsWith("Mary") }, false); advanceUntilIdle(); body(m) }
 
     @Test fun startsWithTheTunesOnTheVoicewriter() = runTest(main) {
@@ -171,6 +183,45 @@ class PhonographModelTest {
         val updated = model(); advanceUntilIdle()
         assertEquals(4, updated.recordings.size)
         assertEquals(Medium.VOICEWRITER, updated.medium)
+    }
+
+    @Test fun aSoundFromElsewhereGoesOnTheMachine() = test { m ->
+        m.pick(Medium.BROWN_WAX)
+        loader = Loader { _, seconds, far -> far(0.5f); assertEquals("as long as the longest medium", 900, seconds); Brought("My song", ShortArray(200 * RATE) { 2_000 }, false) }
+        m.bring(Uri.EMPTY); advanceUntilIdle()
+        assertNull(m.bringing)
+        assertEquals("My song", m.current?.name)
+        assertEquals(Medium.BROWN_WAX, m.medium)
+        assertEquals("all of it is kept", 200.0, m.current!!.seconds, 1e-6)
+        assertEquals("wax holds three minutes", 180.0, m.length, 1e-6)
+        assertEquals(m.recordings, model().also { advanceUntilIdle() }.recordings)
+        m.arrivals.first()
+    }
+
+    @Test fun aSoundWithoutANameGetsOne() = test { m ->
+        loader = Loader { _, _, _ -> Brought("", ShortArray(900 * RATE) { 2_000 }, true) }
+        m.bring(Uri.EMPTY); advanceUntilIdle()
+        assertEquals("Recording 1", m.current?.name)
+        assertEquals("Only the first 15 minutes fit", m.messages.first().text)
+    }
+
+    @Test fun aFileThatCannotBeReadChangesNothing() = test { m ->
+        m.bring(Uri.EMPTY); advanceUntilIdle()
+        assertEquals("This file cannot be opened", m.messages.first().text)
+        assertNull(m.bringing)
+        assertEquals(4, m.recordings.size)
+        assertEquals("Mary had a little lamb", m.current?.name)
+    }
+
+    @Test fun nothingComesInWhileItRecordsAndItCanBeStopped() = test { m ->
+        loader = Loader { _, _, _ -> awaitCancellation() }
+        m.bring(Uri.EMPTY); advanceUntilIdle()
+        assertEquals(0f, m.bringing)
+        m.stopBringing(); advanceUntilIdle()
+        assertNull(m.bringing); assertEquals(4, m.recordings.size)
+        ear.paused = 10; m.record(); advanceUntilIdle()
+        m.bring(Uri.EMPTY); advanceUntilIdle()
+        assertNull(m.bringing); assertEquals(Doing.RECORDING, m.doing)
     }
 
     @Test fun lengths() {

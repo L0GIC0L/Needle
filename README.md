@@ -30,6 +30,7 @@ Material 3 Expressive, in the look of [Classy Calc](https://github.com/L0GIC0L/C
 | | |
 | --- | --- |
 | **Recorder** | Six drawn machines and eight media, the Voicewriter first. Record, play, play backwards, change the speed. Draw circles on the machine to turn the drum by hand. Change the medium while it plays and hear the same words a few decades later. |
+| **Your own sounds** | Add music, a voice message or the sound of a video from the phone, or share one to Needle, and hear it on any medium. |
 | **Index slip** | The Voicewriter's two tabs work: L marks where a letter ends, C what the typist has to correct. A tap on a mark goes there. |
 | **Wear** | Every play wears the recording: foil lasts a few plays, celluloid hundreds. "Cut afresh" makes it new. |
 | **History** | 29 moments from the summer of 1877 to 2015, by chapter. Each names its source and most lead to the machine of the time. |
@@ -43,6 +44,8 @@ There is no internet permission, so recordings cannot leave the phone unless you
 
 The sound of each medium is a model made by ear, not a measurement. So are the number of plays until something is worn out
 and the time each one records here; what is known of the real ones stands beside them.
+
+What comes next is in the [roadmap](ROADMAP.md).
 
 ## Building
 
@@ -74,7 +77,7 @@ key than that of the latest release, nothing is published.
   it comes round with every turn.
 - `core/Medium`: the eight media with their facts and their sound. `core/Tunes`: the tunes.
 - `data/History`, `data/Ideas`: the words. `data/Shelf`: the recordings on disk.
-- `audio`: microphone and loudspeaker. `ui/PhonographModel`: what is going on.
+- `audio`: microphone, loudspeaker, and sounds from other files. `ui/PhonographModel`: what is going on.
 - `ui/studio/MachineDrawing`: the machines, drawn from the theme's colors.
 
 The decisions behind it are in [the design](docs/superpowers/specs/2026-12-25-material-phonograph-design.md).
