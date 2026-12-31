@@ -2,12 +2,17 @@ package com.l0gic0l.phonograph.ui
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.l0gic0l.phonograph.core.Medium
 import com.l0gic0l.phonograph.data.Tab
@@ -92,6 +97,19 @@ class ScreensTest {
         app.bring(android.net.Uri.EMPTY); compose.waitForIdle(); shot("shelf_bringing")
         compose.onNodeWithText("Stop").performClick(); compose.waitForIdle()
         compose.onNodeWithText("Cutting it into Tinfoil").assertDoesNotExist()
+    }
+    @Test fun trimming() {
+        val prefs = UiPrefs(dynamicColor = false, reduceMotion = true, theme = ThemeMode.LIGHT)
+        val app = PhonographModel(folder.root, File(folder.root, "shared"), ear, mouth, kotlinx.coroutines.Dispatchers.Main.immediate)
+        compose.waitUntil(3_000) { app.current != null }
+        val r = app.recordings.first { it.name.startsWith("Daisy") }
+        var kept by androidx.compose.runtime.mutableStateOf(1f..r.seconds.toFloat())
+        compose.setContent { com.l0gic0l.phonograph.ui.theme.PhonographTheme(prefs) { androidx.compose.material3.Surface { com.l0gic0l.phonograph.ui.shelf.Handles(app, r, r.outline, 1f..r.seconds.toFloat(), kept) { kept = it } } } }
+        compose.onNodeWithContentDescription("What to keep").performTouchInput { swipe(androidx.compose.ui.geometry.Offset(right - 12 * density, centerY), center) }
+        compose.waitForIdle(); shot("shelf_trim")
+        assertTrue("$kept", kept.start == 1f && kept.endInclusive < r.seconds * 0.65)
+        compose.onNodeWithText("Keep all").performClick(); compose.waitForIdle(); assertEquals(0f..r.seconds.toFloat(), kept)
+        compose.onNodeWithText("Cut the silence").performClick(); compose.waitForIdle(); assertEquals(1f, kept.start)
     }
     @Test fun shelfWhilePlaying() {
         mouth.paused = 160; start(tune = "Daisy")

@@ -60,6 +60,8 @@ class Shelf(private val folder: File) {
     @Synchronized
     fun open(): List<Recording> {
         folder.mkdirs()
+        // Nobody can undo any more what was cut before the app was closed.
+        folder.listFiles { f -> f.extension == "aside" }.orEmpty().forEach { it.delete() }
         val new = !list.exists()
         if (new) save(Tune.entries.map { add(it.samples(), it.title, it.medium, 0) })
         // A shelf from before the Voicewriter gets its tune once, and may lose it again.
@@ -100,7 +102,14 @@ class Shelf(private val folder: File) {
 
     fun samples(id: String): ShortArray = Wav.read(fileOf(id))
 
-    fun delete(id: String) { fileOf(id).delete() }
+    fun delete(id: String) { fileOf(id).delete(); asideOf(id).delete() }
+
+    /** Takes the sound out of the way until the chance to undo has passed. */
+    fun setAside(id: String) { fileOf(id).renameTo(asideOf(id)) }
+
+    fun bringBack(id: String) { asideOf(id).renameTo(fileOf(id)) }
+
+    private fun asideOf(id: String) = File(folder, "$id.aside")
 
     private fun fileOf(id: String) = File(folder, "$id.wav")
 }

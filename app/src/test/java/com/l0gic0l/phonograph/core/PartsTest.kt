@@ -64,4 +64,14 @@ class PartsTest {
         assertEquals(Medium.inTime.map { it.year }, Medium.inTime.map { it.year }.sorted())
         for (m in Medium.entries) assertTrue("$m is in the history", history.any { it.medium == m })
     }
+
+    @Test fun findsTheSoundBetweenTheSilence() {
+        val s = ShortArray(6 * RATE) { if (it in 2 * RATE until 4 * RATE) (if (it / 20 % 2 == 0) 9_000 else -9_000) else 60 }
+        s[RATE / 2] = 30_000 // The click of a button.
+        val (a, b) = soundIn(hills(s))
+        assertEquals(1.85, a, 0.03); assertEquals(4.25, b, 0.03)
+        val out = cutOut(s, a, b)
+        assertEquals(((b - a) * RATE).toInt().toDouble(), out.size.toDouble(), 2.0); assertEquals(0, out.first().toInt()); assertEquals(0, out.last().toInt())
+        assertEquals("nothing stands out", 6.0, soundIn(hills(ShortArray(6 * RATE))).second, 0.02)
+    }
 }

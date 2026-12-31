@@ -136,6 +136,44 @@ class PhonographModelTest {
         assertEquals(3, model().also { advanceUntilIdle() }.recordings.size)
     }
 
+    @Test fun whatWasTrimmedCanBeBroughtBack() = test { m ->
+        val old = m.current!!
+        m.mark(Tab.LENGTH); m.seek(0.5f); m.mark(Tab.CORRECTION)
+        val half = m.place
+        m.trim(m.current!!, half - 1, half + 2); advanceUntilIdle()
+        val new = m.current!!
+        assertEquals(old.name, new.name); assertEquals(3.0, new.seconds, 0.001);
+        assertEquals("the marks move along", listOf(Tab.CORRECTION), new.marks.map { it.tab }); assertEquals(1.0, new.marks[0].at, 0.001)
+        assertEquals("short, and the same after a restart", new, model().also { advanceUntilIdle() }.recordings.first { it.name == old.name })
+        assertEquals(4, m.recordings.size)
+    }
+
+    @Test fun trimmingIsUndoneWithTheNewName() = test { m ->
+        val old = m.current!!
+        m.trim(old, 1.0, 3.0); advanceUntilIdle()
+        m.rename(m.current!!, "Lamb")
+        m.messages.first().undo!!(); advanceUntilIdle()
+        assertEquals(old.id, m.current?.id); assertEquals(old.seconds, m.current!!.seconds, 1e-9); assertEquals("Lamb", m.current?.name)
+        m.settleDeletes(); advanceUntilIdle()
+        assertEquals(m.recordings, model().also { advanceUntilIdle() }.recordings)
+        assertEquals("no sound is left over", 4, File(folder.root, "shelf").listFiles()!!.count { it.extension in setOf("wav", "aside") })
+    }
+
+    @Test fun oneMessageSettlesOnlyItsOwn() = test { m ->
+        val (a, b) = m.recordings
+        m.delete(a); m.delete(b)
+        val first = m.messages.first(); val second = m.messages.first()
+        m.settleDeletes(first); advanceUntilIdle()
+        assertFalse(File(folder.root, "shelf/${a.id}.wav").exists())
+        second.undo!!(); advanceUntilIdle()
+        assertTrue(File(folder.root, "shelf/${b.id}.wav").exists()); assertTrue(b in m.recordings)
+    }
+
+    @Test fun listensToAPart() = test { m ->
+        m.listen(m.recordings[1], 1.0, 2.0); advanceUntilIdle()
+        assertEquals(m.recordings[1], m.current); assertEquals(2.0, m.place, 0.1); assertEquals(Doing.NOTHING, m.doing)
+    }
+
     @Test fun aListThatCannotBeReadLosesNoSound() = test { m ->
         File(folder.root, "shelf/shelf.json").writeText("{ broken")
         val again = model(); advanceUntilIdle()

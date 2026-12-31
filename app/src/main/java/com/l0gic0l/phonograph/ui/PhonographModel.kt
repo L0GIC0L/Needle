@@ -17,6 +17,8 @@ import com.l0gic0l.phonograph.core.RATE
 import com.l0gic0l.phonograph.core.STEP
 import com.l0gic0l.phonograph.core.Stylus
 import com.l0gic0l.phonograph.core.Wav
+import com.l0gic0l.phonograph.core.clock
+import com.l0gic0l.phonograph.core.cutOut
 import com.l0gic0l.phonograph.core.fillGroove
 import com.l0gic0l.phonograph.core.hills
 import com.l0gic0l.phonograph.core.peak
@@ -41,8 +43,8 @@ import kotlinx.coroutines.withContext
 
 enum class Doing { NOTHING, RECORDING, PLAYING }
 
-/** A line for the bar at the bottom, with something to [undo] if there is. */
-class Message(val text: String, val undo: (() -> Unit)? = null)
+/** A line for the bar at the bottom, with something to [undo] if there is. [sound] is the file that is not needed once it has left. */
+class Message(val text: String, val sound: String? = null, val undo: (() -> Unit)? = null)
 
 /** Everything the screens show and do. State is written on the main thread, except [place], [level] and [speed], which the sound sets as it goes. */
 class PhonographModel(
@@ -197,7 +199,8 @@ class PhonographModel(
         job = viewModelScope.launch { playNow() }
     }
 
-    private suspend fun playNow() {
+    /** Plays to the end, or [until] a place in seconds. */
+    private suspend fun playNow(until: Double = Double.MAX_VALUE) {
         val length = minOf(samples.size.toDouble() / RATE, medium.seconds.toDouble())
         // From the end it goes on at the other end.
         val from = if (backwards) (if (place <= 0.05) length else place) else (if (place >= length - 0.05) 0.0 else place)
@@ -217,7 +220,7 @@ class PhonographModel(
                     level = peak(block, 0, block.size)
                     speed = s.speed.toFloat()
                 }
-                !(stopping && s.speed == 0.0) && !(hand == null && s.atEnd(target.toDouble()))
+                !(stopping && s.speed == 0.0) && s.position / RATE < until && !(hand == null && s.atEnd(target.toDouble()))
             }
         } catch (_: IOException) {
             said.trySend(Message("The loudspeaker cannot be used right now"))
@@ -403,7 +406,7 @@ class PhonographModel(
         }
         recordings = recordings - recordings[at]
         gone += r.id
-        said.trySend(Message("“${r.name}” deleted") {
+        said.trySend(Message("“${r.name}” deleted", r.id) {
             gone -= r.id
             recordings = recordings.toMutableList().apply { add(at.coerceAtMost(size), r) }
             if (current == null) take(r, false)
@@ -412,13 +415,61 @@ class PhonographModel(
 
     private val gone = mutableSetOf<String>()
 
-    /** Called when the message about [delete] has left the screen. */
-    fun settleDeletes() {
-        if (gone.isEmpty()) return
-        val ids = gone.toList()
-        gone.clear()
+    /** Called when [message] has left the screen, as nothing can be undone from then on. Without one it is for all of them. */
+    fun settleDeletes(message: Message? = null) {
+        val ids = if (message == null) gone.toList() else gone.filter { it == message.sound }
+        if (ids.isEmpty()) return
+        gone -= ids.toSet()
         keepList()
         viewModelScope.launch { withDisk { ids.forEach(shelf::delete) } }
+    }
+
+    /** Hands over the hills of [r] to be looked at, whether it is on the machine or not. */
+    suspend fun hillsOf(r: Recording): FloatArray? = withDisk { hills(shelf.samples(r.id)) }
+
+    /** Plays [r] between two places, in seconds. */
+    fun listen(r: Recording, from: Double, to: Double) {
+        if (doing == Doing.RECORDING) return
+        val before = job
+        job = viewModelScope.launch {
+            before?.cancel(); before?.join()
+            if (current?.id != r.id) load(r)
+            if (current?.id != r.id) return@launch
+            backwards = false
+            place = from
+            playNow(to)
+        }
+    }
+
+    /** Keeps only what lies between two places of [r], in seconds. */
+    fun trim(r: Recording, from: Double, to: Double) {
+        if (doing == Doing.RECORDING) { tell("Finish the recording first"); return }
+        if (to - from < 1 / 3.0) { tell("Too short to keep"); return }
+        val before = job
+        job = viewModelScope.launch {
+            before?.cancel(); before?.join()
+            val old = recordings.firstOrNull { it.id == r.id } ?: return@launch
+            val new = withDisk { shelf.add(cutOut(shelf.samples(old.id), from, to), old.name, Medium.of(old.medium), old.madeAt).also { shelf.setAside(old.id) } }
+                ?.copy(plays = old.plays, marks = old.marks.filter { it.at in from..to }.map { it.copy(at = it.at - from) }) ?: return@launch
+            swap(old, new)
+            gone += old.id
+            said.trySend(Message("“${old.name}” is ${clock(new.seconds)} long now", old.id) {
+                gone -= old.id
+                viewModelScope.launch {
+                    val last = recordings.firstOrNull { it.id == new.id } ?: return@launch
+                    withDisk { shelf.bringBack(old.id) } ?: return@launch
+                    // A new name or medium stays.
+                    swap(last, old.copy(name = last.name, medium = last.medium, plays = last.plays))
+                    withDisk { shelf.delete(new.id) }
+                }
+            })
+        }
+    }
+
+    private suspend fun swap(old: Recording, new: Recording) {
+        recordings = recordings.map { if (it.id == old.id) new else it }
+        keepList()
+        if (current?.id == old.id) { stop(); load(new) }
     }
 
     /** Writes [r] as it sounds on its medium, and hands over the file. */

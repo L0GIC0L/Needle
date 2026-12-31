@@ -1,0 +1,2 @@
+- Trim: cut the silence or a false start off either end of a recording. The silence is marked already, you can listen first, and it can be undone
+- Deleting two recordings one after the other: each can be undone as long as its own message is shown
