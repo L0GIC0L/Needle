@@ -36,7 +36,7 @@ class ScreensTest {
     private lateinit var app: PhonographModel
 
     private fun start(prefs: UiPrefs = UiPrefs(dynamicColor = false, reduceMotion = true, theme = ThemeMode.LIGHT), fold: Fold = Fold(), tune: String? = "Mary") {
-        app = PhonographModel(folder.root, File(folder.root, "shared"), ear, mouth, kotlinx.coroutines.Dispatchers.Main.immediate, now = { 1_700_000_000_000 })
+        app = PhonographModel(folder.root, File(folder.root, "shared"), ear, mouth, kotlinx.coroutines.Dispatchers.Main.immediate, now = { 1_700_000_000_000 }, loader = { _, _, far -> far(0.6f); kotlinx.coroutines.awaitCancellation() })
         app.update(prefs)
         compose.setContent { Shell(app, fold) }
         compose.waitUntil(3_000) { app.current != null }
@@ -87,6 +87,12 @@ class ScreensTest {
         assertEquals(Medium.VOICEWRITER, app.medium)
     }
     @Test fun shelf() { start(); tab("Shelf"); shot("shelf"); compose.onNodeWithText("Daisy Bell").performClick(); compose.waitUntil(10_000) { app.current?.name == "Daisy Bell" } }
+    @Test fun aSoundComesIn() {
+        start(); tab("Shelf"); compose.onNodeWithContentDescription("Add a sound from the phone").assertExists()
+        app.bring(android.net.Uri.EMPTY); compose.waitForIdle(); shot("shelf_bringing")
+        compose.onNodeWithText("Stop").performClick(); compose.waitForIdle()
+        compose.onNodeWithText("Cutting it into Tinfoil").assertDoesNotExist()
+    }
     @Test fun shelfWhilePlaying() {
         mouth.paused = 160; start(tune = "Daisy")
         compose.mainClock.autoAdvance = false

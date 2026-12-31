@@ -11,6 +11,8 @@ import com.l0gic0l.phonograph.ui.Doing
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
@@ -31,6 +33,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
@@ -38,6 +41,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -86,7 +90,10 @@ fun ShelfScreen(app: PhonographModel, onOpen: (Recording, Boolean) -> Unit) {
     val context = LocalContext.current
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     val length = clock(all.sumOf { it.seconds })
-    PageScaffold("Shelf", null, subtitle = if (all.isEmpty()) "Nothing here yet" else "${all.size} ${if (all.size == 1) "recording" else "recordings"}, $length in all") { page ->
+    // Videos too, as their sound can be played like any other.
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(app::bring) }
+    fun add() = try { pick.launch(arrayOf("audio/*", "application/ogg", "video/*")) } catch (_: ActivityNotFoundException) { app.tell("There is no app to choose a file with") }
+    PageScaffold("Shelf", null, actions = { IconButton(::add, enabled = app.bringing == null) { Icon(Icons.Rounded.LibraryMusic, "Add a sound from the phone") } }, subtitle = if (all.isEmpty()) "Nothing here yet" else "${all.size} ${if (all.size == 1) "recording" else "recordings"}, $length in all") { page ->
         LazyColumn(
             page.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp + barRoom),
             verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.CenterHorizontally,
@@ -95,6 +102,7 @@ fun ShelfScreen(app: PhonographModel, onOpen: (Recording, Boolean) -> Unit) {
                 Column(Modifier.widthIn(max = 420.dp).padding(horizontal = 16.dp, vertical = 72.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
                     ShapeBadge(Icons.Rounded.Album, Badge.COOKIE, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, size = 112.dp)
                     Text("Record something on the first page and it will stand here. Recordings never leave the phone unless you share them.", style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+                    FilledTonalButton(::add, enabled = app.bringing == null) { Text("Add a sound from the phone") }
                 }
             }
             itemsIndexed(all, key = { _, r -> r.id }) { i, r ->

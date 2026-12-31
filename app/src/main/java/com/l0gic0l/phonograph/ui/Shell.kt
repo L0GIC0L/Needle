@@ -3,23 +3,31 @@ package com.l0gic0l.phonograph.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Album
@@ -32,6 +40,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.HistoryEdu
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationItemIconPosition
@@ -45,11 +54,13 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -82,6 +93,7 @@ import com.l0gic0l.phonograph.ui.shelf.ShelfScreen
 import com.l0gic0l.phonograph.ui.studio.StudioScreen
 import com.l0gic0l.phonograph.ui.theme.LocalDark
 import com.l0gic0l.phonograph.ui.theme.PhonographTheme
+import com.l0gic0l.phonograph.ui.theme.corner
 
 /** The five places in the app. */
 internal enum class Spot(val label: String, val icon: ImageVector, val chosen: ImageVector) {
@@ -126,6 +138,7 @@ private fun Frame(app: PhonographModel) {
             app.settleDeletes()
         }
     }
+    LaunchedEffect(app) { app.arrivals.collect { spot = Spot.STUDIO } }
     BackHandler(spot != Spot.STUDIO) { spot = Spot.STUDIO }
     val wide = room == Room.RAIL || room == Room.PAIR || room == Room.BOOK
     // Five names side by side have no room for the largest letters.
@@ -166,7 +179,29 @@ private fun Frame(app: PhonographModel) {
                     }
                 }
             }
-            SnackbarHost(bar, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)))
+            Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)), horizontalAlignment = Alignment.CenterHorizontally) {
+                Bringing(app)
+                SnackbarHost(bar)
+            }
+        }
+    }
+}
+
+/** A sound from elsewhere on its way in. */
+@Composable
+private fun Bringing(app: PhonographModel) {
+    val far = app.bringing
+    // What it said last stays while it leaves.
+    var shown by remember { mutableFloatStateOf(0f) }
+    SideEffect { if (far != null) shown = far }
+    val scheme = MaterialTheme.colorScheme
+    AnimatedVisibility(far != null, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
+        Surface(Modifier.padding(16.dp), shape = corner(28.dp), color = scheme.primaryContainer, contentColor = scheme.onPrimaryContainer, shadowElevation = 4.dp) {
+            Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator({ shown }, Modifier.size(24.dp), color = scheme.primary, trackColor = scheme.primary.copy(alpha = 0.2f))
+                Text("Cutting it into ${app.medium.label}", style = MaterialTheme.typography.titleSmall)
+                TextButton(app::stopBringing) { Text("Stop") }
+            }
         }
     }
 }
