@@ -185,8 +185,11 @@ for _ in $(seq 1 10); do
   sleep 1
 done
 if [ -z "$SONG" ]; then fail "the phone does not list the sound"; else
-  adb shell am start -W -n "$ACTIVITY" -a android.intent.action.SEND -t audio/mp4 --eu android.intent.extra.STREAM "content://media/external/audio/media/$SONG" --grant-read-uri-permission >/dev/null
+  # An app that shares grants the right to read along with the address. From the shell that works for the data of an intent only.
+  adb shell am start -W -n "$ACTIVITY" -a android.intent.action.SEND -d "content://media/external/audio/media/$SONG" -t audio/mp4 --eu android.intent.extra.STREAM "content://media/external/audio/media/$SONG" --grant-read-uri-permission >"$OUT/share.txt" 2>&1
+  grep -iE "error|exception" "$OUT/share.txt" | tee -a "$OUT/steps.txt"
   expect "two-tones" && expect "0:06" --contains && shot 11-shared-sound
+  adb logcat -d -s Needle | tail -5 | tee -a "$OUT/steps.txt"
 fi
 
 tap "Settings"

@@ -7,6 +7,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import com.l0gic0l.phonograph.core.RATE
 import com.l0gic0l.phonograph.core.Resampler
 import java.io.IOException
@@ -45,13 +46,17 @@ class PhoneFiles(private val context: Context) : Loader {
             if (sound.isEmpty()) throw IOException("There is no sound in this file")
             return Brought(name, sound, sound.size >= seconds * RATE && length > seconds + 0.5)
         } catch (e: IllegalArgumentException) {
+            Log.w("Needle", "A sound could not be read", e)
             throw IOException("This kind of file cannot be played here", e)
         } catch (e: IllegalStateException) {
+            Log.w("Needle", "A sound could not be read", e)
             // Decoders say so when a file is broken.
             throw IOException("This file cannot be read to its end", e)
         } catch (e: SecurityException) {
+            Log.w("Needle", "A sound could not be read", e)
             throw IOException("This file cannot be opened any more", e)
         } catch (e: IOException) {
+            Log.w("Needle", "A sound could not be read", e)
             throw if (e.message in KNOWN) e else IOException("This file cannot be opened", e)
         } finally {
             codec?.release()
