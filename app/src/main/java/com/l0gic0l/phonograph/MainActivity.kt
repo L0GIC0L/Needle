@@ -14,6 +14,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.l0gic0l.phonograph.audio.Loudspeaker
 import com.l0gic0l.phonograph.audio.Microphone
 import com.l0gic0l.phonograph.audio.PhoneFiles
+import com.l0gic0l.phonograph.audio.PhoneFilm
 import com.l0gic0l.phonograph.ui.PhonographModel
 import com.l0gic0l.phonograph.ui.Shell
 import com.l0gic0l.phonograph.ui.motion.AnimationSpeed
@@ -21,7 +22,7 @@ import java.io.File
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<PhonographModel> {
-        viewModelFactory { initializer { PhonographModel(filesDir, File(cacheDir, "shared"), Microphone(), Loudspeaker(applicationContext), loader = PhoneFiles(applicationContext)) } }
+        viewModelFactory { initializer { PhonographModel(filesDir, File(cacheDir, "shared"), Microphone(), Loudspeaker(applicationContext), loader = PhoneFiles(applicationContext), filmer = PhoneFilm()) } }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

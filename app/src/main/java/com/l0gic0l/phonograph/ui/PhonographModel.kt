@@ -10,6 +10,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.l0gic0l.phonograph.audio.Ear
+import com.l0gic0l.phonograph.audio.Filmer
 import com.l0gic0l.phonograph.audio.Loader
 import com.l0gic0l.phonograph.audio.Mouth
 import com.l0gic0l.phonograph.core.Medium
@@ -36,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -55,6 +57,7 @@ class PhonographModel(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = System::currentTimeMillis,
     private val loader: Loader = Loader { _, _, _ -> throw IOException("This file cannot be opened") },
+    private val filmer: Filmer = Filmer { _, _, _, _ -> throw IOException("This phone could not make the video") },
 ) : ViewModel() {
     private val shelf = Shelf(File(folder, "shelf"))
     private val prefsFile = PrefsFile(File(folder, "settings.json"))
@@ -104,6 +107,11 @@ class PhonographModel(
     /** How far a sound from elsewhere has been brought in, from 0 to 1, or null while there is none. */
     var bringing by mutableStateOf<Float?>(null)
         private set
+
+    /** How far a video has been made, from 0 to 1, or null while there is none. */
+    var filming by mutableStateOf<Float?>(null)
+        private set
+    private var film: Job? = null
     private val came = Channel<Unit>(Channel.CONFLATED)
 
     /** Tells when a sound from elsewhere stands on the machine. */
@@ -494,14 +502,48 @@ class PhonographModel(
         write(r, on.label, then) { Stylus.render(it, on, plays, surface) }
     }
 
+    /** Makes a video of the machine playing [r], with the pictures that [paint] gives for a number, the sound and its hills, and hands over the file. */
+    fun exportFilm(r: Recording, paint: (Int, ShortArray, FloatArray) -> IntArray, then: (File) -> Unit) {
+        if (filming != null) return
+        val on = Medium.of(r.medium)
+        val plays = if (prefs.wear) r.playsOn(on) else 0
+        val surface = prefs.surface.amount
+        film = viewModelScope.launch {
+            filming = 0f
+            try {
+                val (groove, file) = withDisk { shelf.samples(r.id) to fresh(r, on.label, "mp4") } ?: return@launch
+                val part = groove.copyOf(minOf(groove.size, MOST_FILM * RATE))
+                // The storage stays free meanwhile, as this takes a while.
+                withContext(io) {
+                    val sound = Stylus.render(part, on, plays, surface)
+                    val hills = hills(part)
+                    filmer.film(file, sound, { paint(it, sound, hills) }) { filming = it }
+                }
+                if (minOf(groove.size, on.seconds * RATE) > MOST_FILM * RATE) tell("The video has the first ${lengthOf(MOST_FILM)}")
+                then(file)
+            } catch (e: IOException) {
+                tell(e.message ?: "This phone could not make the video")
+            } finally {
+                filming = null
+            }
+        }
+    }
+
+    fun stopFilming() { film?.cancel() }
+
+    /** A new file to share [r] in; what was shared before goes. */
+    private fun fresh(r: Recording, how: String, ending: String): File {
+        shared.deleteRecursively()
+        shared.mkdirs()
+        val safe = r.name.map { if (it.isLetterOrDigit() || it in " -_") it else ' ' }.joinToString("").trim().ifEmpty { "Recording" }
+        return File(shared, "$safe ($how).$ending")
+    }
+
     private fun write(r: Recording, how: String, then: (File) -> Unit, sound: (ShortArray) -> ShortArray) {
         viewModelScope.launch {
-            val file = withDisk {
-                shared.deleteRecursively()
-                shared.mkdirs()
-                val safe = r.name.map { if (it.isLetterOrDigit() || it in " -_") it else ' ' }.joinToString("").trim().ifEmpty { "Recording" }
-                File(shared, "$safe ($how).wav").also { Wav.write(it, sound(shelf.samples(r.id))) }
-            }
+            // It would take the unfinished video with it.
+            film?.cancelAndJoin()
+            val file = withDisk { fresh(r, how, "wav").also { Wav.write(it, sound(shelf.samples(r.id))) } }
             if (file != null) then(file)
         }
     }
@@ -509,6 +551,9 @@ class PhonographModel(
     fun tell(text: String) { said.trySend(Message(text)) }
 
     companion object {
+        /** Seconds of the longest video; most apps that take videos want no more. */
+        const val MOST_FILM = 60
+
         /** "40 seconds", "2½ minutes" */
         fun lengthOf(seconds: Int): String = when {
             seconds < 60 -> "$seconds seconds"

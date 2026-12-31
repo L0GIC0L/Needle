@@ -104,6 +104,21 @@ class ScreensTest {
         compose.runOnUiThread { app.compare(true) }; repeat(20) { compose.mainClock.advanceTimeBy(32); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
         compose.onNodeWithText("This is the clean recording").assertExists(); shot("studio_now")
     }
+    @Test fun thePicturesOfAVideo() {
+        lateinit var tints: List<Pair<com.l0gic0l.phonograph.ui.theme.Tint, com.l0gic0l.phonograph.ui.studio.Ink>>
+        val media = listOf(Medium.BROWN_WAX, Medium.DIAMOND_DISC, Medium.VOICEWRITER)
+        compose.setContent { com.l0gic0l.phonograph.ui.theme.PhonographTheme(UiPrefs(dynamicColor = false, theme = ThemeMode.LIGHT)) { tints = media.map { m -> com.l0gic0l.phonograph.ui.components.tintOf(m).let { it to com.l0gic0l.phonograph.ui.studio.rememberInk(it) } } } }
+        compose.waitForIdle()
+        val sound = ShortArray(6 * com.l0gic0l.phonograph.core.RATE) { (12_000 * kotlin.math.sin(it * 0.05) * kotlin.math.sin(it * 0.0004)).toInt().toShort() }
+        media.zip(tints).forEach { (m, t) ->
+            val painter = com.l0gic0l.phonograph.ui.studio.FilmPainter(compose.activity, "A rather long name for what is only a short little song", m, t.first, t.second)
+            val began = System.nanoTime()
+            repeat(60) { painter.paint(it, sound, com.l0gic0l.phonograph.core.hills(sound)) }
+            println("a picture takes ${(System.nanoTime() - began) / 60_000_000} ms")
+            val seen = painter.paint(60, sound, com.l0gic0l.phonograph.core.hills(sound))
+            android.graphics.Bitmap.createBitmap(seen, 720, 720, android.graphics.Bitmap.Config.ARGB_8888).captureRoboImage("src/test/screenshots/film_${m.name.lowercase()}.png")
+        }
+    }
     @Test fun trimming() {
         val prefs = UiPrefs(dynamicColor = false, reduceMotion = true, theme = ThemeMode.LIGHT)
         val app = PhonographModel(folder.root, File(folder.root, "shared"), ear, mouth, kotlinx.coroutines.Dispatchers.Main.immediate)

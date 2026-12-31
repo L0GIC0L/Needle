@@ -180,17 +180,17 @@ private fun Frame(app: PhonographModel) {
                 }
             }
             Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)), horizontalAlignment = Alignment.CenterHorizontally) {
-                Bringing(app)
+                Underway(app.bringing, "Cutting it into ${app.medium.label}", app::stopBringing)
+                Underway(app.filming, "Making the video", app::stopFilming)
                 SnackbarHost(bar)
             }
         }
     }
 }
 
-/** A sound from elsewhere on its way in. */
+/** Something that takes a while, like a sound from elsewhere on its way in; null when there is nothing. */
 @Composable
-private fun Bringing(app: PhonographModel) {
-    val far = app.bringing
+private fun Underway(far: Float?, what: String, onStop: () -> Unit) {
     // What it said last stays while it leaves.
     var shown by remember { mutableFloatStateOf(0f) }
     SideEffect { if (far != null) shown = far }
@@ -199,8 +199,8 @@ private fun Bringing(app: PhonographModel) {
         Surface(Modifier.padding(16.dp), shape = corner(28.dp), color = scheme.primaryContainer, contentColor = scheme.onPrimaryContainer, shadowElevation = 4.dp) {
             Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator({ shown }, Modifier.size(24.dp), color = scheme.primary, trackColor = scheme.primary.copy(alpha = 0.2f))
-                Text("Cutting it into ${app.medium.label}", style = MaterialTheme.typography.titleSmall)
-                TextButton(app::stopBringing) { Text("Stop") }
+                Text(what, style = MaterialTheme.typography.titleSmall)
+                TextButton(onStop) { Text("Stop") }
             }
         }
     }

@@ -5,7 +5,6 @@ package com.l0gic0l.phonograph.ui.studio
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -53,7 +52,17 @@ val Medium.surface: Color
     }
 
 /** The colors of a machine: the horn takes the theme's strong color and the wood leans towards it. */
-private class Ink(val wood: Color, val woodDark: Color, val horn: Color, val hornDark: Color, val metal: Color, val metalDark: Color, val wave: Color)
+class Ink internal constructor(val wood: Color, val woodDark: Color, val horn: Color, val hornDark: Color, val metal: Color, val metalDark: Color, val wave: Color)
+
+/** The colors of a machine in the colors of [tint]. */
+@Composable
+internal fun rememberInk(tint: Tint): Ink = remember(tint) {
+    val wood = lerp(Color(0xFF8C5A2E), tint.strong, 0.18f)
+    Ink(wood, lerp(wood, Color.Black, 0.35f), tint.strong, lerp(tint.strong, Color.Black, 0.4f), Color(0xFFD9B26A), Color(0xFF8E6A2C), tint.strong)
+}
+
+/** Turns in a second as they are shown. The fast ones have half the speed: at the real one the eye sees only a blur. */
+internal val Medium.shownTurns: Double get() = turnsPerSecond.let { if (it > 0.5) it / 2 else it }
 
 private const val W = 320f
 private const val H = 240f
@@ -65,26 +74,25 @@ private const val H = 240f
  */
 @Composable
 fun MachineDrawing(medium: Medium, tint: Tint, turns: () -> Float, along: () -> Float, level: () -> Float, hearing: Boolean, modifier: Modifier = Modifier, slip: () -> List<Pair<Float, Tab>> = { emptyList() }) {
-    val scheme = MaterialTheme.colorScheme
-    val ink = remember(tint, scheme.tertiary) {
-        val wood = lerp(Color(0xFF8C5A2E), tint.strong, 0.18f)
-        Ink(wood, lerp(wood, Color.Black, 0.35f), tint.strong, lerp(tint.strong, Color.Black, 0.4f), Color(0xFFD9B26A), Color(0xFF8E6A2C), tint.strong)
-    }
+    val ink = rememberInk(tint)
     val letters = rememberTextMeasurer()
-    val label = remember { Morph(MaterialShapes.Cookie9Sided, MaterialShapes.Cookie9Sided) }
-    Canvas(modifier) {
-        val k = minOf(size.width / W, size.height / H)
-        translate((size.width - W * k) / 2, (size.height - H * k) / 2) {
-            scale(k, k, Offset.Zero) {
-                val t = turns()
-                val a = along().coerceIn(0f, 1f)
-                val l = level().coerceIn(0f, 1f)
-                when (medium.machine) {
-                    Machine.TINFOIL -> tinfoil(ink, medium, t, a, l, hearing)
-                    Machine.VOICEWRITER -> voicewriter(ink, tint, letters, t, a, l, hearing, slip())
-                    Machine.DISC -> disc(ink, medium, tint, label, t, a, l, hearing)
-                    else -> cylinder(ink, medium, t, a, l, hearing)
-                }
+    Canvas(modifier) { machine(medium, tint, ink, letters, turns(), along(), level(), hearing, slip()) }
+}
+
+private val LABEL by lazy { Morph(MaterialShapes.Cookie9Sided, MaterialShapes.Cookie9Sided) }
+
+/** The machine as large as fits, in the middle. */
+internal fun DrawScope.machine(medium: Medium, tint: Tint, ink: Ink, letters: TextMeasurer, turns: Float, along: Float, level: Float, hearing: Boolean, slip: List<Pair<Float, Tab>> = emptyList()) {
+    val k = minOf(size.width / W, size.height / H)
+    translate((size.width - W * k) / 2, (size.height - H * k) / 2) {
+        scale(k, k, Offset.Zero) {
+            val a = along.coerceIn(0f, 1f)
+            val l = level.coerceIn(0f, 1f)
+            when (medium.machine) {
+                Machine.TINFOIL -> tinfoil(ink, medium, turns, a, l, hearing)
+                Machine.VOICEWRITER -> voicewriter(ink, tint, letters, turns, a, l, hearing, slip)
+                Machine.DISC -> disc(ink, medium, tint, LABEL, turns, a, l, hearing)
+                else -> cylinder(ink, medium, turns, a, l, hearing)
             }
         }
     }
