@@ -16,6 +16,9 @@ fail() {
   log "FAIL: $*"
   FAILS=$((FAILS + 1))
   if [ "$(timeout 10 adb get-state 2>/dev/null)" != device ]; then log "the emulator is gone"; exit 1; fi
+  # What is on the screen instead, and whether Android itself has just started again.
+  { adb shell "dumpsys activity activities | grep -m2 -iE 'ResumedActivity'; ps -A -o ETIME,NAME | grep -E ' (system_server|surfaceflinger|$PKG)$'; uiautomator dump /sdcard/why.xml 2>&1 | tail -1"
+    adb logcat -b crash -d | grep -E "Process:|Cmdline|signal|Abort|Error|Exception" | tail -6; } 2>&1 | tr -d '\r' | sed 's/^/[qa]      /' | tee -a "$OUT/steps.txt"
 }
 # A failed dump (common mid-animation) still exits 0 and leaves the last file behind, so both
 # copies are removed first and success is read from what uiautomator prints.
