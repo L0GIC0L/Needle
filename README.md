@@ -29,13 +29,13 @@ Material 3 Expressive, in the look of [Classy Calc](https://github.com/L0GIC0L/C
 
 | | |
 | --- | --- |
-| **Recorder** | Six drawn machines and eight media, the Voicewriter first. Record, play, play backwards, change the speed. Draw circles on the machine to turn the drum by hand. Change the medium while it plays and hear the same words a few decades later. |
+| **Recorder** | Six drawn machines and eight media, the Voicewriter first. Record, play, play backwards, change the speed. Draw circles on the machine to turn the drum by hand, and hold a button to hear the recording without its medium. Change the medium while it plays and hear the same words a few decades later. |
 | **Your own sounds** | Add music, a voice message or the sound of a video from the phone, or share one to Needle, and hear it on any medium. |
 | **Index slip** | The Voicewriter's two tabs work: L marks where a letter ends, C what the typist has to correct. A tap on a mark goes there. |
 | **Wear** | Every play wears the recording: foil lasts a few plays, celluloid hundreds. "Cut afresh" makes it new. |
 | **History** | 29 moments from the summer of 1877 to 2015, by chapter. Each names its source and most lead to the machine of the time. |
 | **Ideas** | The ten uses Edison foresaw in 1878, what became of each, and a line to say to try it. |
-| **Shelf** | Every recording: rename, trim and delete with undo, share as a WAV file with the sound of its medium. Four tunes are there from the start, so nothing needs a microphone. |
+| **Shelf** | Every recording: rename, trim and delete with undo, share as a WAV file with the sound of its medium, or of all eight in a row. Four tunes are there from the start, so nothing needs a microphone. |
 | **Settings** | Wallpaper colors or an accent of your own, palette, contrast, corners, shapes, motion, background, and how much hiss you want. |
 
 It lays itself out for phones, phones on their side, foldables and tablets, and stands like a laptop on a half-folded phone.

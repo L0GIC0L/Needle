@@ -40,6 +40,10 @@ class Stylus(private val groove: ShortArray, val medium: Medium, plays: Int = 0,
     var speed = 0.0
         private set
 
+    /** Lets the recording itself be heard, without the medium, for as long as it is set. */
+    @Volatile var clean = false
+    private var bare = 0.0
+
     /** Whether the point has run off the end it is moving to. */
     fun atEnd(target: Double) = if (target >= 0) position >= end else position <= 0.0
 
@@ -61,7 +65,9 @@ class Stylus(private val groove: ShortArray, val medium: Medium, plays: Int = 0,
             s = lows.step(s * motion)
             for (f in highs) s = f.step(s)
             s = horn.step(s) * sound.loudness * (1 - 0.35 * min(wear, 1.0))
-            out[i] = (tanh(s * 0.9) * 32_000).toInt().toShort()
+            // From one to the other within a hundredth of a second, so that it doesn't click.
+            bare = (bare + if (clean) FADE else -FADE).coerceIn(0.0, 1.0)
+            out[i] = ((tanh(s * 0.9) * (1 - bare) + at(position) * motion * 0.9 * bare) * 32_000).toInt().toShort()
         }
     }
 
@@ -90,6 +96,11 @@ class Stylus(private val groove: ShortArray, val medium: Medium, plays: Int = 0,
         /** How much of the way to a new speed the drum goes in one sample; about a tenth of a second for most of it. */
         private const val GRIP = 1.0 / (0.06 * RATE)
 
+        private const val FADE = 100.0 / RATE
+
+        /** Seconds of a recording that are heard on each medium of the [journey]. */
+        private const val STAY = 8
+
         internal fun hash(i: Long): Long {
             var z = i * -0x61c8864680b583ebL + 0x1234567
             z = (z xor (z ushr 30)) * -0x40a7b892e31b1a47L
@@ -107,6 +118,19 @@ class Stylus(private val groove: ShortArray, val medium: Medium, plays: Int = 0,
             val out = ShortArray(min(groove.size, medium.seconds * RATE))
             stylus.read(out, 1.0)
             return out
+        }
+
+        /** The first words of [groove] on every medium there was, one after the other, from the foil to the last disc. */
+        fun journey(groove: ShortArray, surface: Double): ShortArray {
+            val start = (soundIn(hills(groove)).first * RATE).toInt().coerceIn(0, groove.size)
+            val part = groove.copyOfRange(start, min(groove.size, start + STAY * RATE))
+            val pause = ShortArray(RATE / 2)
+            return Medium.inTime.flatMap { listOf(render(part, it, 0, surface), pause) }.dropLast(1).let { all ->
+                val out = ShortArray(all.sumOf { it.size })
+                var at = 0
+                for (a in all) { a.copyInto(out, at); at += a.size }
+                out
+            }
         }
     }
 }

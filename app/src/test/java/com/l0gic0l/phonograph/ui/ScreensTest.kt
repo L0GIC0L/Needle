@@ -98,6 +98,12 @@ class ScreensTest {
         compose.onNodeWithText("Stop").performClick(); compose.waitForIdle()
         compose.onNodeWithText("Cutting it into Tinfoil").assertDoesNotExist()
     }
+    @Test fun thenAndNow() {
+        mouth.paused = 40; start(); app.pick(Medium.DIAMOND_DISC)
+        midway("studio_then") { app.togglePlay() }
+        compose.runOnUiThread { app.compare(true) }; repeat(20) { compose.mainClock.advanceTimeBy(32); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
+        compose.onNodeWithText("This is the clean recording").assertExists(); shot("studio_now")
+    }
     @Test fun trimming() {
         val prefs = UiPrefs(dynamicColor = false, reduceMotion = true, theme = ThemeMode.LIGHT)
         val app = PhonographModel(folder.root, File(folder.root, "shared"), ear, mouth, kotlinx.coroutines.Dispatchers.Main.immediate)

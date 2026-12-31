@@ -93,6 +93,10 @@ class PhonographModel(
     var backwards by mutableStateOf(false)
         private set
 
+    /** Whether the recording itself is heard, and not the medium. */
+    var clean by mutableStateOf(false)
+        private set
+
     /** What Edison would have you say, while an idea is being tried. */
     var idea by mutableStateOf<Idea?>(null)
         private set
@@ -155,7 +159,7 @@ class PhonographModel(
         change(current?.id) { it.copy(medium = next.id) }
     }
 
-    private fun needle(at: Double) = Stylus(samples, medium, if (prefs.wear) current?.playsOn(medium) ?: 0 else 0, prefs.surface.amount, at)
+    private fun needle(at: Double) = Stylus(samples, medium, if (prefs.wear) current?.playsOn(medium) ?: 0 else 0, prefs.surface.amount, at).also { it.clean = clean }
 
     private fun change(id: String?, how: (Recording) -> Recording) {
         val old = recordings.firstOrNull { it.id == id } ?: return
@@ -234,6 +238,7 @@ class PhonographModel(
 
     private fun rest() {
         stylus = null
+        clean = false
         hand = null
         doing = Doing.NOTHING
         level = 0f
@@ -242,6 +247,9 @@ class PhonographModel(
 
     /** Lets the drum run down, or ends a recording and keeps it. */
     fun stop() { stopping = true }
+
+    /** Lets the clean recording be heard while it plays, to compare. */
+    fun compare(on: Boolean) { clean = on && doing == Doing.PLAYING; stylus?.clean = clean }
 
     fun turnRound() { backwards = !backwards }
 
@@ -472,17 +480,27 @@ class PhonographModel(
         if (current?.id == old.id) { stop(); load(new) }
     }
 
+    /** Writes the beginning of [r] as it sounds on every medium in turn, and hands over the file. */
+    fun exportJourney(r: Recording, then: (File) -> Unit) {
+        val surface = prefs.surface.amount
+        write(r, "${Medium.inTime.first().year} to ${Medium.inTime.last().year}", then) { Stylus.journey(it, surface) }
+    }
+
     /** Writes [r] as it sounds on its medium, and hands over the file. */
     fun export(r: Recording, then: (File) -> Unit) {
         val on = Medium.of(r.medium)
         val plays = if (prefs.wear) r.playsOn(on) else 0
         val surface = prefs.surface.amount
+        write(r, on.label, then) { Stylus.render(it, on, plays, surface) }
+    }
+
+    private fun write(r: Recording, how: String, then: (File) -> Unit, sound: (ShortArray) -> ShortArray) {
         viewModelScope.launch {
             val file = withDisk {
                 shared.deleteRecursively()
                 shared.mkdirs()
                 val safe = r.name.map { if (it.isLetterOrDigit() || it in " -_") it else ' ' }.joinToString("").trim().ifEmpty { "Recording" }
-                File(shared, "$safe (${on.label}).wav").also { Wav.write(it, Stylus.render(shelf.samples(r.id), on, plays, surface)) }
+                File(shared, "$safe ($how).wav").also { Wav.write(it, sound(shelf.samples(r.id))) }
             }
             if (file != null) then(file)
         }
