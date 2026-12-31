@@ -79,4 +79,14 @@ class StylusTest {
     @Test fun nothingAndNearlyNothingCanBePlayed() {
         for (n in 0..2) Stylus(ShortArray(n), Medium.TINFOIL).read(ShortArray(100), 1.0)
     }
+
+    @Test fun withoutTheMediumItIsTheRecording() {
+        val sound = ShortArray(RATE) { (8_000 * kotlin.math.sin(it * 0.12)).toInt().toShort() }
+        val needle = Stylus(sound, Medium.TINFOIL).apply { clean = true }
+        val out = ShortArray(RATE); needle.read(out, 1.0)
+        // Once the drum is up to speed it is the same tone, only a little fainter, and no hiss.
+        val quiet = Stylus(ShortArray(RATE), Medium.TINFOIL).apply { clean = true }.let { n -> ShortArray(RATE).also { n.read(it, 1.0) } }
+        assertEquals(0f, peak(quiet, RATE / 2, RATE), 0.001f)
+        assertEquals(peak(sound, 0, RATE) * 0.88f, peak(out, RATE / 2, RATE), 0.02f)
+    }
 }

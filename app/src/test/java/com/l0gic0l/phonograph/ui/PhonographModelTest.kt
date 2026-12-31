@@ -180,6 +180,21 @@ class PhonographModelTest {
         assertEquals(m.recordings.map { it.id }.toSet(), again.recordings.map { it.id }.toSet())
     }
 
+    @Test fun theCleanRecordingIsHeardOnlyWhileItPlays() = test { m ->
+        m.compare(true); assertFalse(m.clean)
+        mouth.paused = 5; m.togglePlay(); testScheduler.runCurrent()
+        m.compare(true); assertTrue(m.clean); m.pick(Medium.BROWN_WAX); assertTrue("also on another medium", m.clean)
+        m.compare(false); assertFalse(m.clean)
+        m.compare(true); m.take(m.recordings[1], false); advanceUntilIdle(); assertFalse(m.clean)
+    }
+
+    @Test fun sharesTheJourneyThroughAllMedia() = test { m ->
+        var out: File? = null
+        m.exportJourney(m.current!!) { out = it }; advanceUntilIdle()
+        assertEquals("Mary had a little lamb (1877 to 1953).wav", out!!.name)
+        assertEquals("eight of them, with a breath in between", 8 * minOf(8.0, m.current!!.seconds) + 3.5, Wav.read(out!!).size / RATE.toDouble(), 0.3)
+    }
+
     @Test fun sharesWhatIsHeard() = test { m ->
         var out: File? = null
         m.export(m.current!!) { out = it }; advanceUntilIdle()

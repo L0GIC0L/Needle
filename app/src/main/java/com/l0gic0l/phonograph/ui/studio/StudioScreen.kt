@@ -23,6 +23,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.FormatListNumbered
+import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Pause
@@ -100,6 +102,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -374,8 +378,27 @@ private fun Controls(app: PhonographModel, groove: Boolean = true) {
             RecordButton(app)
             PlayButton(app, c)
         }
+        AnimatedVisibility(app.doing == Doing.PLAYING) { ThenAndNow(app, c) }
         AnimatedVisibility(app.medium.machine == Machine.VOICEWRITER) { IndexSlip(app, c) }
         Governor(app, c)
+    }
+}
+
+/** Takes the medium away as long as a finger rests on it. TalkBack turns it on and off instead. */
+@Composable
+private fun ThenAndNow(app: PhonographModel, c: Tint) {
+    val on = app.clean
+    val back by animateColorAsState(if (on) c.strong else c.container, MaterialTheme.motionScheme.fastEffectsSpec(), label = "clean")
+    val ink = if (on) c.onStrong else c.onContainer
+    Row(
+        Modifier.fillMaxWidth().clip(corner(28.dp)).background(back).heightIn(min = 56.dp)
+            .pointerInput(app) { detectTapGestures(onPress = { app.compare(true); try { tryAwaitRelease() } finally { app.compare(false) } }) }
+            .semantics(mergeDescendants = true) { role = Role.Switch; stateDescription = if (on) "On" else "Off"; onClick("Switch") { app.compare(!app.clean); true } }
+            .padding(horizontal = 18.dp),
+        Arrangement.Center, Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.Hearing, null, Modifier.size(20.dp), tint = ink)
+        Text(if (on) "This is the clean recording" else "Hold to hear it without the ${app.medium.label}", Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleSmall, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
