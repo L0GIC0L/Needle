@@ -212,6 +212,41 @@ class PhonographModelTest {
         assertEquals("This phone could not make the video", m.messages.first().text)
     }
 
+    @Test fun theShelfGoesIntoOneFileAndComesBack() = test { m ->
+        m.record(); advanceUntilIdle(); m.rename(m.current!!, "My \u201Cvoice\u201D"); advanceUntilIdle()
+        val mine = m.current!!
+        val file = java.io.ByteArrayOutputStream()
+        m.backUp { file }; advanceUntilIdle(); assertNull(m.packing)
+        m.restore { file.toByteArray().inputStream() }; advanceUntilIdle()
+        assertEquals("nothing twice", 5, m.recordings.size)
+        // Another phone, with its own tunes.
+        val other = PhonographModel(File(folder.root, "other"), File(folder.root, "shared"), ear, mouth, main); advanceUntilIdle()
+        other.restore { file.toByteArray().inputStream() }; advanceUntilIdle()
+        assertEquals(5, other.recordings.size); assertEquals(mine, other.recordings.first())
+        assertTrue(m.hillsOf(mine)!!.contentEquals(other.hillsOf(mine)!!))
+        val again = PhonographModel(File(folder.root, "other"), File(folder.root, "shared"), ear, mouth, main); advanceUntilIdle()
+        assertEquals(other.recordings, again.recordings)
+    }
+
+    @Test fun whatIsNoBackupIsTurnedAway() = test { m ->
+        m.restore { "hello".byteInputStream() }; advanceUntilIdle()
+        assertEquals("This is not a backup of Needle", m.messages.first().text)
+        // One that wants to write somewhere else, and one that has no sound in it.
+        val bad = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(bad).use { z ->
+            fun put(name: String, bytes: ByteArray) { z.putNextEntry(java.util.zip.ZipEntry(name)); z.write(bytes) }
+            put("shelf.json", """[{"id":"../../evil","name":"x","madeAt":5,"medium":"none","seconds":9,"outline":[]},{"id":"b","name":"y","madeAt":6,"medium":"none","seconds":9,"outline":[]}]""".toByteArray())
+            val wav = folder.newFile().also { Wav.write(it, ShortArray(RATE) { 900 }) }
+            put("../../evil.wav", wav.readBytes()); put("b.wav", "no sound".toByteArray())
+        }
+        m.restore { bad.toByteArray().inputStream() }; advanceUntilIdle()
+        assertEquals(5, m.recordings.size)
+        val r = m.recordings.first { it.name == "x" }
+        assertEquals(36, r.id.length); assertEquals(1.0, r.seconds, 1e-9)
+        assertTrue(folder.root.parentFile!!.walk().none { it.name == "evil.wav" })
+        m.restore { throw java.io.FileNotFoundException() }; advanceUntilIdle(); assertNull(m.unpacking)
+    }
+
     @Test fun colorsAsTelevisionHasThem() {
         fun all(c: Int) = listOf(PhoneFilm.luma(c), PhoneFilm.blue(c, c), PhoneFilm.red(c, c)).map { it.toInt() and 255 }
         assertEquals(listOf(16, 128, 128), all(0xFF000000.toInt()))

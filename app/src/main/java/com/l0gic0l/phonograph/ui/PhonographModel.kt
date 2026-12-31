@@ -32,6 +32,8 @@ import com.l0gic0l.phonograph.data.Tab
 import com.l0gic0l.phonograph.data.UiPrefs
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -112,6 +114,12 @@ class PhonographModel(
     var filming by mutableStateOf<Float?>(null)
         private set
     private var film: Job? = null
+
+    /** How far the shelf has been written into a backup, or read from one, from 0 to 1; null while it is not. */
+    var packing by mutableStateOf<Float?>(null)
+        private set
+    var unpacking by mutableStateOf<Float?>(null)
+        private set
     private val came = Channel<Unit>(Channel.CONFLATED)
 
     /** Tells when a sound from elsewhere stands on the machine. */
@@ -487,6 +495,49 @@ class PhonographModel(
         keepList()
         if (current?.id == old.id) { stop(); load(new) }
     }
+
+    /** Writes the whole shelf into what [to] opens. */
+    fun backUp(to: () -> OutputStream?) {
+        if (packing != null || unpacking != null) return
+        val all = recordings
+        viewModelScope.launch {
+            packing = 0f
+            try {
+                disk.withLock { withContext(io) { shelf.pack(all, to() ?: throw IOException()) { packing = it } } }
+                tell("${count(all.size)} backed up")
+            } catch (_: IOException) {
+                tell("The backup could not be written there")
+            } catch (_: SecurityException) {
+                tell("The backup could not be written there")
+            } finally {
+                packing = null
+            }
+        }
+    }
+
+    /** Puts what is in a backup back on the shelf. What is there already stays as it is. */
+    fun restore(from: () -> InputStream?) {
+        if (packing != null || unpacking != null) return
+        viewModelScope.launch {
+            unpacking = 0f
+            try {
+                // What was deleted a moment ago can still come back by itself.
+                val here = recordings
+                val new = disk.withLock { withContext(io) { shelf.unpack(from() ?: throw IOException("This file cannot be opened"), here) { unpacking = it } } }
+                recordings = (new + recordings).sortedByDescending { it.madeAt }
+                keepList()
+                tell(if (new.isEmpty()) "Everything in it is on the shelf already" else "${count(new.size)} brought back")
+            } catch (e: IOException) {
+                tell(e.message ?: "This file cannot be opened")
+            } catch (_: SecurityException) {
+                tell("This file cannot be opened")
+            } finally {
+                unpacking = null
+            }
+        }
+    }
+
+    private fun count(n: Int) = if (n == 1) "1 recording" else "$n recordings"
 
     /** Writes the beginning of [r] as it sounds on every medium in turn, and hands over the file. */
     fun exportJourney(r: Recording, then: (File) -> Unit) {

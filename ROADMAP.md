@@ -4,11 +4,10 @@ Small releases, one idea each. The order can change. What is done is in the [rel
 
 ## Now
 
-- **1.6: A picture to share.** A short video of the machine turning with the sound on it, for apps that take no sound files.
+- **1.7: The shelf in one file.** All recordings, names and marks in a file of your own, and back from it on another phone.
 
 ## Next
 
-- **1.7: The shelf in one file.** All recordings, names and marks in a file of your own, and back from it on another phone.
 - **1.8: At hand.** A widget and a quick tile that open the app recording.
 
 ## Later

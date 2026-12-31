@@ -18,9 +18,11 @@ object Wav {
         file.writeBytes(bytes.array())
     }
 
-    fun read(file: File): ShortArray {
-        val bytes = ByteBuffer.wrap(file.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
-        if (bytes.capacity() < HEAD || bytes.getInt(0) != 0x46464952 || bytes.getInt(24) != RATE) throw IOException("${file.name} is not a recording of this app")
+    fun read(file: File): ShortArray = read(file.readBytes(), file.name)
+
+    fun read(from: ByteArray, name: String = "This"): ShortArray {
+        val bytes = ByteBuffer.wrap(from).order(ByteOrder.LITTLE_ENDIAN)
+        if (bytes.capacity() < HEAD || bytes.getInt(0) != 0x46464952 || bytes.getInt(24) != RATE) throw IOException("$name is not a recording of this app")
         bytes.position(HEAD)
         return ShortArray(bytes.remaining() / 2).also { bytes.asShortBuffer().get(it) }
     }

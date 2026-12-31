@@ -61,6 +61,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.ui.platform.LocalContext
 import com.l0gic0l.phonograph.data.Backdrop
 import com.l0gic0l.phonograph.data.Contrast
 import com.l0gic0l.phonograph.data.Corners
@@ -80,6 +85,7 @@ import com.l0gic0l.phonograph.ui.expressive.rememberMorphingShape
 import com.l0gic0l.phonograph.ui.expressive.stackShape
 import com.l0gic0l.phonograph.ui.motion.decorativeMotion
 import com.l0gic0l.phonograph.ui.theme.tint
+import java.time.LocalDate
 import kotlinx.coroutines.delay
 
 @Composable
@@ -87,6 +93,9 @@ fun SettingsScreen(app: PhonographModel) {
     val p = app.prefs
     fun set(next: UiPrefs) = app.update(next)
     val links = LocalUriHandler.current
+    val files = LocalContext.current.applicationContext.contentResolver
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { to -> if (to != null) app.backUp { files.openOutputStream(to, "wt") } }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> if (from != null) app.restore { files.openInputStream(from) } }
     PageScaffold("Settings", null) { page ->
         PageColumn(page) {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -121,6 +130,11 @@ fun SettingsScreen(app: PhonographModel) {
                 { ChoiceRow("Speed of animations", null, Icons.Rounded.Speed, MotionSpeed.entries.map { it.label }, p.motionSpeed.ordinal) { set(p.copy(motionSpeed = MotionSpeed.entries[it])) } },
                 { SwitchRow("Reduce motion", "Decoration holds still", Icons.Rounded.MotionPhotosOff, p.reduceMotion) { set(p.copy(reduceMotion = it)) } },
                 { SwitchRow("Keep the screen on", "It always stays on while the machine runs", Icons.Rounded.LightMode, p.keepScreenOn) { set(p.copy(keepScreenOn = it)) } },
+            )
+            Section(
+                "Your recordings", 85f,
+                { ActionRow("Back up the shelf", "All recordings, names and marks in one file", Icons.Rounded.FileUpload) { save.launch("Needle ${LocalDate.now()}.zip") } },
+                { ActionRow("Bring back a backup", "Adds what is missing here, and changes nothing else", Icons.Rounded.FileDownload) { open.launch(arrayOf("application/zip", "application/octet-stream")) } },
             )
             Section("Where the history comes from", 110f, *Source.entries.map<Source, @Composable () -> Unit> { s ->
                 { ActionRow(s.label, null, Icons.AutoMirrored.Rounded.MenuBook) { runCatching { links.openUri(s.url) } } }

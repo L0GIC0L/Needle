@@ -211,6 +211,17 @@ else fail "no video was made"; fi
 
 tap "Settings"
 tap "Dark" && shot 12-settings-dark
+
+# The whole shelf into one file, with Android's own windows for files, and read again: nothing is there twice.
+scroll_to "Where the history comes from"
+tap "Back up the shelf"
+SAVE=$(where_is "SAVE"); [ -n "$SAVE" ] || SAVE=$(where_is "Save")
+tap_at "Save" "$SAVE"
+expect "backed up" --contains && shot 12-backed-up
+sleep 4
+tap "Bring back a backup"
+tap "Needle 2" --contains
+expect "on the shelf already" --contains && shot 12-brought-back
 tap "Recorder"
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
