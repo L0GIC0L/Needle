@@ -198,6 +198,17 @@ tap "Trim"
 expect "in all" --contains && shot 11-trim
 back
 
+# A video of it, six seconds long. The check at the end looks into the file.
+tap "More for two-tones"
+tap "Share as a video"
+for _ in $(seq 1 60); do adb logcat -d -s Needle | grep -q "A video of" && break; sleep 2; done
+if adb logcat -d -s Needle | tail -3 | tee -a "$OUT/steps.txt" | grep -q "A video of"; then
+  sleep 2; shot 11-video-shared; back
+  adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
+  adb exec-out "cat '/data/data/$PKG/cache/shared/'*.mp4" >"$OUT/video.mp4"
+  log "$(python3 "$HERE/film.py" "$OUT/video.mp4")" && python3 "$HERE/film.py" "$OUT/video.mp4" >/dev/null || fail "the video is not what it should be"
+else fail "no video was made"; fi
+
 tap "Settings"
 tap "Dark" && shot 12-settings-dark
 tap "Recorder"

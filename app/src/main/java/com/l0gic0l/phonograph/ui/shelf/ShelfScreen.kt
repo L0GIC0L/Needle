@@ -37,7 +37,12 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Share
+import com.l0gic0l.phonograph.ui.studio.FilmPainter
+import com.l0gic0l.phonograph.ui.studio.Ink
+import com.l0gic0l.phonograph.ui.studio.rememberInk
+import com.l0gic0l.phonograph.ui.theme.Tint
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -113,7 +118,7 @@ fun ShelfScreen(app: PhonographModel, onOpen: (Recording, Boolean) -> Unit) {
                 Row(
                     r, i, all.size, here, here && app.doing == Doing.PLAYING, { if (app.length > 0) (app.place / app.length).toFloat() else 0f }, Modifier.animateItem().widthIn(max = 720.dp),
                     onOpen = { onOpen(r, false) }, onPlay = { if (here && app.doing == Doing.PLAYING) app.togglePlay() else onOpen(r, true) }, onRename = { renaming = r.id }, onTrim = { trimming = r.id },
-                    onShare = { app.export(r) { share(context, it, app) } }, onJourney = { app.exportJourney(r) { share(context, it, app) } }, onDelete = { app.delete(r) },
+                    onShare = { app.export(r) { share(context, it, app) } }, onJourney = { app.exportJourney(r) { share(context, it, app) } }, onFilm = { tint, ink -> FilmPainter(context.applicationContext, r.name, Medium.of(r.medium), tint, ink).let { p -> app.exportFilm(r, p::paint) { share(context, it, app) } } }, onDelete = { app.delete(r) },
                 )
             }
         }
@@ -124,7 +129,7 @@ fun ShelfScreen(app: PhonographModel, onOpen: (Recording, Boolean) -> Unit) {
 
 private fun share(context: Context, file: File, app: PhonographModel) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-    val send = Intent(Intent.ACTION_SEND).setType("audio/wav").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val send = Intent(Intent.ACTION_SEND).setType(if (file.extension == "mp4") "video/mp4" else "audio/wav").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     send.clipData = android.content.ClipData.newRawUri(null, uri)
     try {
         context.startActivity(Intent.createChooser(send, null))
@@ -135,9 +140,10 @@ private fun share(context: Context, file: File, app: PhonographModel) {
 
 /** One recording. The one on the machine is [here]: it has the color of its medium, and its outline is filled as [far] as it has run. */
 @Composable
-private fun Row(r: Recording, index: Int, count: Int, here: Boolean, playing: Boolean, far: () -> Float, modifier: Modifier, onOpen: () -> Unit, onPlay: () -> Unit, onRename: () -> Unit, onTrim: () -> Unit, onShare: () -> Unit, onJourney: () -> Unit, onDelete: () -> Unit) {
+private fun Row(r: Recording, index: Int, count: Int, here: Boolean, playing: Boolean, far: () -> Float, modifier: Modifier, onOpen: () -> Unit, onPlay: () -> Unit, onRename: () -> Unit, onTrim: () -> Unit, onShare: () -> Unit, onJourney: () -> Unit, onFilm: (Tint, Ink) -> Unit, onDelete: () -> Unit) {
     val medium = Medium.of(r.medium)
     val c = tintOf(medium)
+    val metal = rememberInk(c)
     val scheme = MaterialTheme.colorScheme
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
@@ -159,6 +165,7 @@ private fun Row(r: Recording, index: Int, count: Int, here: Boolean, playing: Bo
                     DropdownMenuItem({ Text("Rename") }, { menu = false; onRename() }, leadingIcon = { Icon(Icons.Rounded.Edit, null) })
                     DropdownMenuItem({ Text("Trim") }, { menu = false; onTrim() }, leadingIcon = { Icon(Icons.Rounded.ContentCut, null) })
                     DropdownMenuItem({ Text("Share as heard on ${medium.label}") }, { menu = false; onShare() }, leadingIcon = { Icon(Icons.Rounded.Share, null) })
+                    DropdownMenuItem({ Text("Share as a video") }, { menu = false; onFilm(c, metal) }, leadingIcon = { Icon(Icons.Rounded.Movie, null) })
                     DropdownMenuItem({ Text("Share from tinfoil to Voicewriter") }, { menu = false; onJourney() }, leadingIcon = { Icon(Icons.Rounded.Timeline, null) })
                     DropdownMenuItem({ Text("Delete") }, { menu = false; onDelete() }, leadingIcon = { Icon(Icons.Rounded.Delete, null) })
                 }

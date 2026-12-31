@@ -223,9 +223,7 @@ private fun Stand(app: PhonographModel, modifier: Modifier) {
         if (app.doing == Doing.NOTHING) return@LaunchedEffect
         var last = 0L
         while (true) withFrameNanos { now ->
-            // The fast ones are shown at half the speed: at the real one the eye sees only a blur.
-            val shown = app.medium.turnsPerSecond.let { if (it > 0.5) it / 2 else it }
-            if (last != 0L) turns += (app.speed * shown * (now - last) / 1e9).toFloat()
+            if (last != 0L) turns += (app.speed * app.medium.shownTurns * (now - last) / 1e9).toFloat()
             last = now
         }
     }

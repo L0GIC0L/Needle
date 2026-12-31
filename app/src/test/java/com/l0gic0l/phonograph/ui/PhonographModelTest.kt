@@ -2,7 +2,9 @@ package com.l0gic0l.phonograph.ui
 
 import android.net.Uri
 import com.l0gic0l.phonograph.audio.Brought
+import com.l0gic0l.phonograph.audio.Filmer
 import com.l0gic0l.phonograph.audio.Loader
+import com.l0gic0l.phonograph.audio.PhoneFilm
 import com.l0gic0l.phonograph.core.Medium
 import com.l0gic0l.phonograph.core.RATE
 import com.l0gic0l.phonograph.core.Wav
@@ -47,7 +49,8 @@ class PhonographModelTest {
     @Before fun begin() = Dispatchers.setMain(main)
     @After fun end() = Dispatchers.resetMain()
 
-    private fun model() = PhonographModel(folder.root, File(folder.root, "shared"), ear, mouth, main, { 1_700_000_000_000 }, { uri, seconds, far -> loader.load(uri, seconds, far) })
+    private var filmer = Filmer { _, _, _, _ -> throw IOException("This phone could not make the video") }
+    private fun model() = PhonographModel(folder.root, File(folder.root, "shared"), ear, mouth, main, { 1_700_000_000_000 }, { uri, seconds, far -> loader.load(uri, seconds, far) }, { to, sound, picture, far -> filmer.film(to, sound, picture, far) })
     private fun test(body: suspend TestScope.(PhonographModel) -> Unit) = runTest(main) { val m = model(); advanceUntilIdle(); m.take(m.recordings.first { it.name.startsWith("Mary") }, false); advanceUntilIdle(); body(m) }
 
     @Test fun startsWithTheTunesOnTheVoicewriter() = runTest(main) {
@@ -193,6 +196,28 @@ class PhonographModelTest {
         m.exportJourney(m.current!!) { out = it }; advanceUntilIdle()
         assertEquals("Mary had a little lamb (1877 to 1953).wav", out!!.name)
         assertEquals("eight of them, with a breath in between", 8 * minOf(8.0, m.current!!.seconds) + 3.5, Wav.read(out!!).size / RATE.toDouble(), 0.3)
+    }
+
+    @Test fun makesAVideo() = test { m ->
+        filmer = Filmer { to, sound, picture, far -> picture(3); far(0.5f); assertEquals(0.5f, m.filming); Wav.write(to, sound) }
+        var out: File? = null
+        val asked = ArrayList<Int>()
+        m.exportFilm(m.current!!, { n, sound, hills -> asked += n; assertTrue(hills.size >= sound.size / 256); IntArray(0) }) { out = it }; advanceUntilIdle()
+        assertEquals("Mary had a little lamb (Tinfoil).mp4", out!!.name); assertEquals(listOf(3), asked); assertNull(m.filming)
+        filmer = Filmer { _, _, _, _ -> awaitCancellation() }
+        m.exportFilm(m.current!!, { _, _, _ -> IntArray(0) }) { throw AssertionError("it was stopped") }; advanceUntilIdle()
+        m.stopFilming(); advanceUntilIdle(); assertNull(m.filming)
+        filmer = Filmer { _, _, _, _ -> throw IOException("This phone could not make the video") }
+        m.exportFilm(m.current!!, { _, _, _ -> IntArray(0) }) { throw AssertionError("there is none") }; advanceUntilIdle()
+        assertEquals("This phone could not make the video", m.messages.first().text)
+    }
+
+    @Test fun colorsAsTelevisionHasThem() {
+        fun all(c: Int) = listOf(PhoneFilm.luma(c), PhoneFilm.blue(c, c), PhoneFilm.red(c, c)).map { it.toInt() and 255 }
+        assertEquals(listOf(16, 128, 128), all(0xFF000000.toInt()))
+        assertEquals(listOf(235, 128, 128), all(0xFFFFFFFF.toInt()))
+        assertEquals(listOf(63, 102, 240), all(0xFFFF0000.toInt()))
+        assertEquals(listOf(32, 240, 118), all(0xFF0000FF.toInt()))
     }
 
     @Test fun sharesWhatIsHeard() = test { m ->
