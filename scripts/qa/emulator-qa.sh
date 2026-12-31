@@ -18,6 +18,7 @@ fail() {
   if [ "$(timeout 10 adb get-state 2>/dev/null)" != device ]; then log "the emulator is gone"; exit 1; fi
   # What is on the screen instead, and whether Android itself has just started again.
   { adb shell "dumpsys activity activities | grep -m2 -iE 'ResumedActivity'; ps -A -o ETIME,NAME | grep -E ' (system_server|surfaceflinger|$PKG)$'; uiautomator dump /sdcard/why.xml 2>&1 | tail -1"
+    adb pull /sdcard/why.xml "$OUT/why.xml" >/dev/null 2>&1 && python3 "$HERE/ui.py" summary "$OUT/why.xml" | head -30
     adb logcat -b crash -d | grep -E "Process:|Cmdline|signal|Abort|Error|Exception" | tail -6; } 2>&1 | tr -d '\r' | sed 's/^/[qa]      /' | tee -a "$OUT/steps.txt"
 }
 # A failed dump (common mid-animation) still exits 0 and leaves the last file behind, so both
@@ -216,14 +217,20 @@ tap "Settings"
 tap "Dark" && shot 12-settings-dark
 
 # The whole shelf into one file, with Android's own windows for files, and read again: nothing is there twice.
-scroll_to "Where the history comes from"
+scroll_to "At hand"
+scroll_to "Bring back a backup"
 tap "Back up the shelf"
 SAVE=$(where_is "SAVE"); [ -n "$SAVE" ] || SAVE=$(where_is "Save")
 tap_at "Save" "$SAVE"
 expect "backed up" --contains && shot 12-backed-up
 sleep 4
 tap "Bring back a backup"
-tap "Needle 2" --contains
+# Android's window for files lies over the app, and may still be moving at the first tap.
+for _ in 1 2 3; do
+  tap "Needle 2" --contains; sleep 2
+  adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity" | grep -q documentsui || break
+done
+adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity" | grep -q documentsui && { fail "the window for files does not take the backup"; back; back; }
 expect "on the shelf already" --contains && shot 12-brought-back
 tap "Recorder"
 adb shell settings put system accelerometer_rotation 0

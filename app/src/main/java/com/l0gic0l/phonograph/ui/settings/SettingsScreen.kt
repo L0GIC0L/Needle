@@ -104,6 +104,7 @@ fun SettingsScreen(app: PhonographModel) {
     val context = LocalContext.current
     val files = context.applicationContext.contentResolver
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { to -> if (to != null) app.backUp { files.openOutputStream(to, "wt") } }
+    // Any file can be picked, as not every app that passes a backup on says that it is a ZIP. The shelf looks into it.
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> if (from != null) app.restore { files.openInputStream(from) } }
     PageScaffold("Settings", null) { page ->
         PageColumn(page) {
@@ -143,7 +144,7 @@ fun SettingsScreen(app: PhonographModel) {
             Section(
                 "Your recordings", 85f,
                 { ActionRow("Back up the shelf", "All recordings, names and marks in one file", Icons.Rounded.FileUpload) { save.launch("Needle ${LocalDate.now()}.zip") } },
-                { ActionRow("Bring back a backup", "Adds what is missing here, and changes nothing else", Icons.Rounded.FileDownload) { open.launch(arrayOf("application/zip", "application/octet-stream")) } },
+                { ActionRow("Bring back a backup", "Adds what is missing here, and changes nothing else", Icons.Rounded.FileDownload) { open.launch(arrayOf("*/*")) } },
             )
             if (Build.VERSION.SDK_INT >= 33) Section(
                 "At hand", 100f,
