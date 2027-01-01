@@ -6,11 +6,18 @@ import com.l0gic0l.phonograph.core.Tune
 import com.l0gic0l.phonograph.core.Wav
 import com.l0gic0l.phonograph.core.hills
 import com.l0gic0l.phonograph.core.outline
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
@@ -108,6 +115,68 @@ class Shelf(private val folder: File) {
     fun setAside(id: String) { fileOf(id).renameTo(asideOf(id)) }
 
     fun bringBack(id: String) { asideOf(id).renameTo(fileOf(id)) }
+
+    /** Writes [all] with their sounds into one ZIP file, the list first. Tells [onFar] from 0 to 1 how far it is. */
+    fun pack(all: List<Recording>, to: OutputStream, onFar: (Float) -> Unit) = ZipOutputStream(to).use { zip ->
+        zip.setLevel(Deflater.BEST_SPEED)
+        val there = all.filter { fileOf(it.id).exists() }
+        zip.putNextEntry(ZipEntry(LIST))
+        zip.write(json.encodeToString(there).toByteArray())
+        there.forEachIndexed { i, r ->
+            zip.putNextEntry(ZipEntry("${r.id}.wav"))
+            fileOf(r.id).inputStream().use { it.copyTo(zip) }
+            onFar((i + 1f) / there.size)
+        }
+    }
+
+    /**
+     * Puts the recordings of such a file on the shelf and gives them back, all but those among [here]. The caller adds
+     * them to the list. The file may come from anywhere, so nothing in it is taken at its word: names of files are
+     * not used, sounds are measured anew, and what is no sound is passed over.
+     */
+    fun unpack(from: InputStream, here: List<Recording>, onFar: (Float) -> Unit): List<Recording> = ZipInputStream(from).use { zip ->
+        if (zip.nextEntry?.name != LIST) throw IOException(NO_BACKUP)
+        val told = try { json.decodeFromString<List<Recording>>(zip.upTo(MOST_LIST).decodeToString()) } catch (e: IllegalArgumentException) { throw IOException(NO_BACKUP, e) }.associateBy { it.id }
+        val had = here.map { it.id }.toMutableSet()
+        val out = HashMap<String, Recording>()
+        var seen = 0
+        while (true) {
+            val e = zip.nextEntry ?: break
+            onFar(++seen / told.size.coerceAtLeast(seen).toFloat())
+            val r = told[e.name.removeSuffix(".wav")] ?: continue
+            // The app's own tunes have other ids on every phone.
+            if (r.id in had || r.madeAt == 0L && here.any { it.madeAt == 0L && it.name == r.name }) continue
+            val samples = try { Wav.read(zip.upTo(MOST_SOUND)) } catch (_: IOException) { continue }
+            if (samples.isEmpty()) continue
+            had += r.id
+            val id = if (ID.matches(r.id)) r.id else UUID.randomUUID().toString()
+            folder.mkdirs()
+            Wav.write(fileOf(id), samples)
+            val seconds = samples.size.toDouble() / RATE
+            out[r.id] = Recording(id, r.name.trim().take(80).ifEmpty { "Recording" }, r.madeAt, Medium.of(r.medium).id, seconds, outline(hills(samples)), r.plays.filterValues { it > 0 }, r.marks.filter { it.at in 0.0..seconds })
+        }
+        told.keys.mapNotNull(out::get)
+    }
+
+    private fun InputStream.upTo(most: Int): ByteArray {
+        val out = ByteArrayOutputStream()
+        val block = ByteArray(64 * 1024)
+        while (true) {
+            val n = read(block)
+            if (n < 0) return out.toByteArray()
+            if (out.size() + n > most) throw IOException(NO_BACKUP)
+            out.write(block, 0, n)
+        }
+    }
+
+    private companion object {
+        const val LIST = "shelf.json"
+        const val NO_BACKUP = "This is not a backup of Needle"
+        const val MOST_LIST = 20_000_000
+        /** A little more than the longest recording takes. */
+        const val MOST_SOUND = 60_000_000
+        val ID = Regex("[0-9a-fA-F-]{36}")
+    }
 
     private fun asideOf(id: String) = File(folder, "$id.aside")
 

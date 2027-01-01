@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -63,6 +64,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -77,6 +79,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import com.l0gic0l.phonograph.ui.adaptive.Fold
 import com.l0gic0l.phonograph.ui.adaptive.LocalFold
 import com.l0gic0l.phonograph.ui.adaptive.LocalRoom
@@ -91,6 +95,7 @@ import com.l0gic0l.phonograph.ui.motion.AnimationSpeed
 import com.l0gic0l.phonograph.ui.settings.SettingsScreen
 import com.l0gic0l.phonograph.ui.shelf.ShelfScreen
 import com.l0gic0l.phonograph.ui.studio.StudioScreen
+import com.l0gic0l.phonograph.ui.studio.rememberRecord
 import com.l0gic0l.phonograph.ui.theme.LocalDark
 import com.l0gic0l.phonograph.ui.theme.PhonographTheme
 import com.l0gic0l.phonograph.ui.theme.corner
@@ -139,6 +144,10 @@ private fun Frame(app: PhonographModel) {
         }
     }
     LaunchedEffect(app) { app.arrivals.collect { spot = Spot.STUDIO } }
+    val record by rememberUpdatedState(rememberRecord(app))
+    val life = LocalLifecycleOwner.current.lifecycle
+    // Android gives the microphone only to an app in sight.
+    LaunchedEffect(app, life) { app.wishes.collect { spot = Spot.STUDIO; life.withResumed { record() } } }
     BackHandler(spot != Spot.STUDIO) { spot = Spot.STUDIO }
     val wide = room == Room.RAIL || room == Room.PAIR || room == Room.BOOK
     // Five names side by side have no room for the largest letters.
@@ -182,6 +191,8 @@ private fun Frame(app: PhonographModel) {
             Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)), horizontalAlignment = Alignment.CenterHorizontally) {
                 Underway(app.bringing, "Cutting it into ${app.medium.label}", app::stopBringing)
                 Underway(app.filming, "Making the video", app::stopFilming)
+                Underway(app.packing, "Backing up the shelf")
+                Underway(app.unpacking, "Reading the backup")
                 SnackbarHost(bar)
             }
         }
@@ -190,17 +201,17 @@ private fun Frame(app: PhonographModel) {
 
 /** Something that takes a while, like a sound from elsewhere on its way in; null when there is nothing. */
 @Composable
-private fun Underway(far: Float?, what: String, onStop: () -> Unit) {
+private fun Underway(far: Float?, what: String, onStop: (() -> Unit)? = null) {
     // What it said last stays while it leaves.
     var shown by remember { mutableFloatStateOf(0f) }
     SideEffect { if (far != null) shown = far }
     val scheme = MaterialTheme.colorScheme
     AnimatedVisibility(far != null, enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 }) {
         Surface(Modifier.padding(16.dp), shape = corner(28.dp), color = scheme.primaryContainer, contentColor = scheme.onPrimaryContainer, shadowElevation = 4.dp) {
-            Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(start = 20.dp, end = if (onStop == null) 24.dp else 8.dp, top = 6.dp, bottom = 6.dp).heightIn(min = 48.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator({ shown }, Modifier.size(24.dp), color = scheme.primary, trackColor = scheme.primary.copy(alpha = 0.2f))
                 Text(what, style = MaterialTheme.typography.titleSmall)
-                TextButton(onStop) { Text("Stop") }
+                if (onStop != null) TextButton(onStop) { Text("Stop") }
             }
         }
     }

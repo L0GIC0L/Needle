@@ -437,14 +437,24 @@ private fun RoundButton(label: String, caption: String, icon: ImageVector, size:
     }
 }
 
+/** Begins a recording, after asking for the microphone if need be. */
 @Composable
-private fun RecordButton(app: PhonographModel) {
-    val scheme = MaterialTheme.colorScheme
+internal fun rememberRecord(app: PhonographModel): () -> Unit {
     val context = LocalContext.current
-    val haptics = LocalHapticFeedback.current
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { given ->
         if (given) app.record() else app.tell("Recording needs the microphone. You can allow it in Android's settings for this app.")
     }
+    return {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) app.record()
+        else ask.launch(Manifest.permission.RECORD_AUDIO)
+    }
+}
+
+@Composable
+private fun RecordButton(app: PhonographModel) {
+    val scheme = MaterialTheme.colorScheme
+    val haptics = LocalHapticFeedback.current
+    val record = rememberRecord(app)
     val on = app.doing == Doing.RECORDING
     val loud = animateFloatAsState(if (on && decorativeMotion()) app.level.coerceIn(0f, 1f) else 0f, MaterialTheme.motionScheme.fastEffectsSpec(), label = "loud")
     RoundButton(
@@ -453,11 +463,7 @@ private fun RecordButton(app: PhonographModel) {
         rememberMorphingShape(if (on) MaterialShapes.Cookie4Sided else MaterialShapes.Cookie9Sided, turn = if (on) 90f else 40f), loud = { loud.value },
     ) {
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        when {
-            on -> app.stop()
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> app.record()
-            else -> ask.launch(Manifest.permission.RECORD_AUDIO)
-        }
+        if (on) app.stop() else record()
     }
 }
 

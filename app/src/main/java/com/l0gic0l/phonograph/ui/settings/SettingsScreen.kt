@@ -61,6 +61,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.ui.platform.LocalContext
 import com.l0gic0l.phonograph.data.Backdrop
 import com.l0gic0l.phonograph.data.Contrast
 import com.l0gic0l.phonograph.data.Corners
@@ -80,6 +85,15 @@ import com.l0gic0l.phonograph.ui.expressive.rememberMorphingShape
 import com.l0gic0l.phonograph.ui.expressive.stackShape
 import com.l0gic0l.phonograph.ui.motion.decorativeMotion
 import com.l0gic0l.phonograph.ui.theme.tint
+import android.app.StatusBarManager
+import android.content.ComponentName
+import android.content.Context
+import android.graphics.drawable.Icon as AndroidIcon
+import android.os.Build
+import androidx.annotation.RequiresApi
+import com.l0gic0l.phonograph.R
+import com.l0gic0l.phonograph.RecordTile
+import java.time.LocalDate
 import kotlinx.coroutines.delay
 
 @Composable
@@ -87,6 +101,11 @@ fun SettingsScreen(app: PhonographModel) {
     val p = app.prefs
     fun set(next: UiPrefs) = app.update(next)
     val links = LocalUriHandler.current
+    val context = LocalContext.current
+    val files = context.applicationContext.contentResolver
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { to -> if (to != null) app.backUp { files.openOutputStream(to, "wt") } }
+    // Any file can be picked, as not every app that passes a backup on says that it is a ZIP. The shelf looks into it.
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { from -> if (from != null) app.restore { files.openInputStream(from) } }
     PageScaffold("Settings", null) { page ->
         PageColumn(page) {
             Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -122,12 +141,26 @@ fun SettingsScreen(app: PhonographModel) {
                 { SwitchRow("Reduce motion", "Decoration holds still", Icons.Rounded.MotionPhotosOff, p.reduceMotion) { set(p.copy(reduceMotion = it)) } },
                 { SwitchRow("Keep the screen on", "It always stays on while the machine runs", Icons.Rounded.LightMode, p.keepScreenOn) { set(p.copy(keepScreenOn = it)) } },
             )
+            Section(
+                "Your recordings", 85f,
+                { ActionRow("Back up the shelf", "All recordings, names and marks in one file", Icons.Rounded.FileUpload) { save.launch("Needle ${LocalDate.now()}.zip") } },
+                { ActionRow("Bring back a backup", "Adds what is missing here, and changes nothing else", Icons.Rounded.FileDownload) { open.launch(arrayOf("*/*")) } },
+            )
+            if (Build.VERSION.SDK_INT >= 33) Section(
+                "At hand", 100f,
+                { ActionRow("Add the quick tile", "Swipe down and tap Record. There is a widget for the home screen too.", Icons.Rounded.Mic) { addTile(context) } },
+            )
             Section("Where the history comes from", 110f, *Source.entries.map<Source, @Composable () -> Unit> { s ->
                 { ActionRow(s.label, null, Icons.AutoMirrored.Rounded.MenuBook) { runCatching { links.openUri(s.url) } } }
             }.toTypedArray())
         }
     }
 }
+
+/** Android itself asks whether the tile may be added. */
+@RequiresApi(33)
+private fun addTile(context: Context) = context.getSystemService(StatusBarManager::class.java)
+    .requestAddTileService(ComponentName(context, RecordTile::class.java), context.getString(R.string.record), AndroidIcon.createWithResource(context, R.drawable.ic_mic), context.mainExecutor) {}
 
 @Composable
 private fun Section(title: String, turn: Float, vararg rows: @Composable () -> Unit) {

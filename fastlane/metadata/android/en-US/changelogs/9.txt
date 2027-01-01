@@ -1,0 +1,2 @@
+- Record at once: a tile for the quick settings, a widget for the home screen, and Record when you hold the app icon
+- Settings can add the tile for you, from Android 13

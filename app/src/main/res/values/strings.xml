@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">Needle</string>
+    <string name="record">Record</string>
+    <string name="record_long">Record with Needle</string>
+    <string name="record_about">Opens the app and starts recording</string>
 </resources>

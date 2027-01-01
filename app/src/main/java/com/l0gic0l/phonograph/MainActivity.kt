@@ -41,8 +41,10 @@ class MainActivity : ComponentActivity() {
         take(intent)
     }
 
-    /** Another app shares a sound. */
+    /** Another app shares a sound, or the tile, the widget or the shortcut asks to record. */
     private fun take(intent: Intent) {
+        // Opened again from the list of recent apps, the old intent comes along. Nobody asked for the microphone then.
+        if (intent.component?.className == RECORD_DOOR && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) model.wishToRecord()
         if (intent.action == Intent.ACTION_SEND) IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let(model::bring)
     }
 
