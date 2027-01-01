@@ -116,6 +116,7 @@ import com.l0gic0l.phonograph.core.Machine
 import com.l0gic0l.phonograph.core.Medium
 import com.l0gic0l.phonograph.core.clock
 import com.l0gic0l.phonograph.data.Idea
+import com.l0gic0l.phonograph.data.Recording
 import com.l0gic0l.phonograph.data.Tab
 import com.l0gic0l.phonograph.ui.Doing
 import com.l0gic0l.phonograph.ui.PhonographModel
@@ -255,7 +256,7 @@ private fun Stand(app: PhonographModel, modifier: Modifier) {
             ) { shown -> MachineDrawing(
                 shown, tintOf(shown), { turns }, { if (app.length > 0) (app.place / if (app.doing == Doing.RECORDING) m.seconds.toDouble() else app.length).toFloat() else 0f }, { app.level }, app.doing == Doing.RECORDING,
                 Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 30.dp),
-                slip = { slipParts(app) },
+                slip = { slipParts(app) }, shaved = { app.shaved },
             ) }
             if (hint != null) Text(hint, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp, start = 12.dp, end = 12.dp), style = MaterialTheme.typography.labelMedium, color = c.onContainer, textAlign = TextAlign.Center)
         }
@@ -437,15 +438,15 @@ private fun RoundButton(label: String, caption: String, icon: ImageVector, size:
     }
 }
 
-/** Begins a recording, after asking for the microphone if need be. */
+/** Begins a recording, or what else needs the microphone to [go], after asking for it if need be. */
 @Composable
-internal fun rememberRecord(app: PhonographModel): () -> Unit {
+internal fun rememberRecord(app: PhonographModel, go: () -> Unit = app::record): () -> Unit {
     val context = LocalContext.current
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { given ->
-        if (given) app.record() else app.tell("Recording needs the microphone. You can allow it in Android's settings for this app.")
+        if (given) go() else app.tell("Recording needs the microphone. You can allow it in Android's settings for this app.")
     }
     return {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) app.record()
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) go()
         else ask.launch(Manifest.permission.RECORD_AUDIO)
     }
 }
@@ -527,6 +528,17 @@ private fun About(app: PhonographModel) {
                     LinearWavyProgressIndicator({ (plays.toFloat() / m.life).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(top = 10.dp, end = 10.dp), color = c.strong, trackColor = c.container)
                 }
                 TextButton(app::cutAfresh, enabled = plays > 0) { Icon(Icons.Rounded.AutoFixHigh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Cut afresh") }
+            }
+        }
+        if (m.soft && app.current != null) Surface(shape = corner(28.dp), color = scheme.surfaceContainer) {
+            val shave = rememberRecord(app, app::shave)
+            val left = Recording.MOST_SHAVES - app.shaved
+            Row(Modifier.padding(start = 18.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (app.shaved == 0) "Never shaved" else if (app.shaved == 1) "Shaved once" else "Shaved ${app.shaved} times", style = MaterialTheme.typography.titleSmall)
+                    Text(if (left <= 0) "The wax is too thin for another time" else "Smooth the wax and record on it again", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                }
+                TextButton(shave, enabled = left > 0 && app.doing != Doing.RECORDING) { Icon(Icons.Rounded.Mic, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Shave") }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

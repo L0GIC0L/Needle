@@ -126,6 +126,10 @@ class PhonographModel(
     val arrivals = came.receiveAsFlow()
     private var fetch: Job? = null
 
+    /** How often the wax that is being recorded on was shaved. */
+    private var thinner by mutableStateOf(0)
+    val shaved: Int get() = if (doing == Doing.RECORDING) thinner else current?.shaved ?: 0
+
     private var newMarks by mutableStateOf<List<Mark>>(emptyList())
 
     /** The index slip of what is on the machine. */
@@ -317,7 +321,12 @@ class PhonographModel(
     fun clearSlip() { if (doing == Doing.RECORDING) newMarks = emptyList() else change(current?.id) { it.copy(marks = emptyList()) } }
 
     /** Records until the medium is full or [stop] is called. The permission must have been given. */
-    fun record() {
+    fun record() = record(null)
+
+    /** Shaves the wax on the machine smooth and records on it again. The old sound is gone only once there is a new one, and then it can still come back. */
+    fun shave() { current?.takeIf { medium.soft && it.shaved < Recording.MOST_SHAVES }?.let(::record) }
+
+    private fun record(over: Recording?) {
         if (doing == Doing.RECORDING) return
         val before = job
         val on = medium
@@ -328,6 +337,7 @@ class PhonographModel(
             stopping = false
             newMarks = emptyList()
             doing = Doing.RECORDING
+            thinner = if (over == null) 0 else over.shaved + 1
             val most = on.seconds * RATE
             // The hills are shown while they are cut, in steps the drawing can keep up with.
             var taken = ShortArray(10 * RATE)
@@ -358,28 +368,32 @@ class PhonographModel(
             } finally {
                 rest()
             }
-            keep(taken.copyOf(minOf(size, most)), on, asked, trouble)
+            keep(taken.copyOf(minOf(size, most)), on, asked, trouble, over)
         }
     }
 
-    private suspend fun keep(sound: ShortArray, on: Medium, asked: Idea?, trouble: Boolean) {
+    private suspend fun keep(sound: ShortArray, on: Medium, asked: Idea?, trouble: Boolean, over: Recording?) {
         if (sound.size < RATE / 3) {
             said.trySend(Message(if (trouble) "The microphone cannot be used right now" else "Too short to keep"))
             current?.let { load(it) }
             return
         }
         val full = sound.size >= on.seconds * RATE
-        val name = asked?.name ?: nextName()
         val loud = fillGroove(sound)
-        val made = withDisk { shelf.add(loud, name, on, now()) }?.copy(marks = newMarks)
+        // It may have another name by now, or be off the shelf.
+        val old = over?.let { o -> recordings.firstOrNull { it.id == o.id } }
+        val name = asked?.name ?: old?.name ?: nextName()
+        val made = withDisk { shelf.add(loud, name, on, now()) }?.copy(marks = newMarks, shaved = (old?.shaved ?: -1) + 1)
         if (made == null) {
             current?.let { load(it) }
             return
         }
-        recordings = listOf(made) + recordings
+        if (old != null) withDisk { shelf.setAside(old.id) }
+        recordings = listOf(made) + recordings.filter { it.id != old?.id }
         keepList()
         idea = null
         load(made)
+        if (old != null) replaced(old, made, "“${old.name}” was shaved and recorded again")
         if (full) said.trySend(Message("${on.label} is full after ${lengthOf(on.seconds)}"))
         if (prefs.playBack) playNow()
     }
@@ -481,20 +495,25 @@ class PhonographModel(
             before?.cancel(); before?.join()
             val old = recordings.firstOrNull { it.id == r.id } ?: return@launch
             val new = withDisk { shelf.add(cutOut(shelf.samples(old.id), from, to), old.name, Medium.of(old.medium), old.madeAt).also { shelf.setAside(old.id) } }
-                ?.copy(plays = old.plays, marks = old.marks.filter { it.at in from..to }.map { it.copy(at = it.at - from) }) ?: return@launch
+                ?.copy(plays = old.plays, marks = old.marks.filter { it.at in from..to }.map { it.copy(at = it.at - from) }, shaved = old.shaved) ?: return@launch
             swap(old, new)
-            gone += old.id
-            said.trySend(Message("“${old.name}” is ${clock(new.seconds)} long now", old.id) {
-                gone -= old.id
-                viewModelScope.launch {
-                    val last = recordings.firstOrNull { it.id == new.id } ?: return@launch
-                    withDisk { shelf.bringBack(old.id) } ?: return@launch
-                    // A new name or medium stays.
-                    swap(last, old.copy(name = last.name, medium = last.medium, plays = last.plays))
-                    withDisk { shelf.delete(new.id) }
-                }
-            })
+            replaced(old, new, "“${old.name}” is ${clock(new.seconds)} long now")
         }
+    }
+
+    /** Says that [new] has taken the place of [old], whose sound lies aside for as long as it can come back. */
+    private fun replaced(old: Recording, new: Recording, words: String) {
+        gone += old.id
+        said.trySend(Message(words, old.id) {
+            gone -= old.id
+            viewModelScope.launch {
+                val last = recordings.firstOrNull { it.id == new.id } ?: return@launch
+                withDisk { shelf.bringBack(old.id) } ?: return@launch
+                // A new name or medium stays.
+                swap(last, old.copy(name = if (last.name == new.name) old.name else last.name, medium = last.medium, plays = if (last.shaved == old.shaved) last.plays else old.plays))
+                withDisk { shelf.delete(new.id) }
+            }
+        })
     }
 
     private suspend fun swap(old: Recording, new: Recording) {

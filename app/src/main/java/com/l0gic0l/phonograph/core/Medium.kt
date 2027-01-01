@@ -85,6 +85,9 @@ enum class Medium(
         Sound(230.0, 3500.0, 1900.0, 3.0, 0.014, 1.2, 0.003, 0.0015, 1.4, 0.95),
     );
 
+    /** Whether it is soft enough to be shaved smooth and cut again. */
+    val soft: Boolean get() = this == BROWN_WAX || this == EDIPHONE
+
     /** Turns a second of the drum or disc. A hand turns it about once. */
     val turnsPerSecond: Double get() = when {
         rpm != null -> rpm / 60.0

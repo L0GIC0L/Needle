@@ -45,8 +45,15 @@ data class Recording(
     val plays: Map<String, Int> = emptyMap(),
     /** The index slip, from the front to the end. */
     val marks: List<Mark> = emptyList(),
+    /** How often the wax was shaved to record on it again. */
+    val shaved: Int = 0,
 ) {
     fun playsOn(m: Medium) = plays[m.id] ?: 0
+
+    companion object {
+        /** After so many times the wax is too thin. The app's own number; a real blank lasted longer. */
+        const val MOST_SHAVES = 10
+    }
 }
 
 private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
@@ -153,7 +160,7 @@ class Shelf(private val folder: File) {
             folder.mkdirs()
             Wav.write(fileOf(id), samples)
             val seconds = samples.size.toDouble() / RATE
-            out[r.id] = Recording(id, r.name.trim().take(80).ifEmpty { "Recording" }, r.madeAt, Medium.of(r.medium).id, seconds, outline(hills(samples)), r.plays.filterValues { it > 0 }, r.marks.filter { it.at in 0.0..seconds })
+            out[r.id] = Recording(id, r.name.trim().take(80).ifEmpty { "Recording" }, r.madeAt, Medium.of(r.medium).id, seconds, outline(hills(samples)), r.plays.filterValues { it > 0 }, r.marks.filter { it.at in 0.0..seconds }, r.shaved.coerceIn(0, Recording.MOST_SHAVES))
         }
         told.keys.mapNotNull(out::get)
     }

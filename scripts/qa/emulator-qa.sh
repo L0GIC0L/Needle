@@ -162,6 +162,18 @@ tap "C  Correction"
 scroll_to "Correction at" --contains
 expect "Correction at" --contains && shot 05-marked
 
+# Wax is shaved smooth and recorded on again, under the same name. The button to stop may be out of sight by then, and
+# the app stops by itself when it is left.
+scroll_to "Brown wax"
+tap "Brown wax"
+scroll_to "Shave"
+tap "Shave"
+sleep 4; picture 05-shaving
+adb shell input keyevent KEYCODE_HOME; sleep 2
+adb shell am start -W -n "$ACTIVITY" >/dev/null
+scroll_to "Shaved once"
+expect "Shaved once" && shot 05-shaved
+
 tap "History"
 expect "Announced" && shot 06-history
 tap "Announced" && shot 07-history-open

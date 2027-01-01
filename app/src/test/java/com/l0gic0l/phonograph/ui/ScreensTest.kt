@@ -63,6 +63,12 @@ class ScreensTest {
     @Test fun studio() { start(); shot("studio_tinfoil") }
     @Test fun studioBelow() { start(); compose.onNodeWithText("Here it records", substring = true).performScrollTo(); shot("studio_below") }
     @Test fun wax() { start(); app.seek(0.4f); app.pick(Medium.GOLD_MOULDED); compose.waitForIdle(); shot("studio_gold") }
+    @Test fun thinWax() {
+        com.l0gic0l.phonograph.data.Shelf(File(folder.root, "shelf")).run { save(open().map { it.copy(medium = Medium.BROWN_WAX.id, shaved = 8) }) }
+        start(tune = null)
+        compose.waitForIdle(); shot("studio_thin_wax")
+        compose.onNodeWithText("Shaved 8 times").performScrollTo(); shot("studio_shave")
+    }
     @Test fun blue() { start(UiPrefs(dynamicColor = false, reduceMotion = true, theme = ThemeMode.DARK)); app.seek(0.4f); app.pick(Medium.BLUE_AMBEROL); compose.waitForIdle(); shot("studio_blue_dark") }
     @Test fun ediphone() { start(); app.tryIdea(ideas[8]); compose.waitForIdle(); shot("studio_ediphone_idea") }
     @Test fun voicewriter() { start(tune = null); shot("studio_voicewriter") }
