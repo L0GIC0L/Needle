@@ -4,15 +4,15 @@ Small releases, one idea each. The order can change. What is done is in the [rel
 
 ## Now
 
-- **1.8: At hand.** A widget, a quick tile and a shortcut on the icon that open the app recording.
+- **1.9: Shaving.** Brown wax can be cut again, a little thinner each time, as in the office.
 
 ## Next
 
-- **1.9: Shaving.** Brown wax can be cut again, a little thinner each time, as in the office.
+- **2.0: Voices of the time.** Fold-over pages in the history with recordings of the time, where they are in the public domain.
 
 ## Later
 
-- Fold-over pages in the history with the voices of the time, where recordings are in the public domain.
+- Smaller files to share: compressed sound beside the WAV.
 
 ## Always
 

@@ -33,6 +33,7 @@ Material 3 Expressive, in the look of [Classy Calc](https://github.com/L0GIC0L/C
 | **Your own sounds** | Add music, a voice message or the sound of a video from the phone, or share one to Needle, and hear it on any medium. |
 | **Index slip** | The Voicewriter's two tabs work: L marks where a letter ends, C what the typist has to correct. A tap on a mark goes there. |
 | **Wear** | Every play wears the recording: foil lasts a few plays, celluloid hundreds. "Cut afresh" makes it new. |
+| **Shaving** | Brown wax and the Ediphone's cylinders can be shaved smooth and recorded on again, as in the office. The cylinder gets a little thinner each time, up to ten times. |
 | **History** | 29 moments from the summer of 1877 to 2015, by chapter. Each names its source and most lead to the machine of the time. |
 | **Ideas** | The ten uses Edison foresaw in 1878, what became of each, and a line to say to try it. |
 | **Shelf** | Every recording: rename, trim and delete with undo, share as a WAV file with the sound of its medium, or of all eight in a row, or as a video of the machine at work. Back up all of it into one file, and bring it back on another phone. A quick tile, a widget and a shortcut on the icon open the app recording. Four tunes are there from the start, so nothing needs a microphone. |

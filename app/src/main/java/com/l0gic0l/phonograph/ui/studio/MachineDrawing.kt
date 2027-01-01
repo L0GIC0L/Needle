@@ -73,16 +73,16 @@ private const val H = 240f
  * marks at parts of the whole. All are read only while drawing.
  */
 @Composable
-fun MachineDrawing(medium: Medium, tint: Tint, turns: () -> Float, along: () -> Float, level: () -> Float, hearing: Boolean, modifier: Modifier = Modifier, slip: () -> List<Pair<Float, Tab>> = { emptyList() }) {
+fun MachineDrawing(medium: Medium, tint: Tint, turns: () -> Float, along: () -> Float, level: () -> Float, hearing: Boolean, modifier: Modifier = Modifier, slip: () -> List<Pair<Float, Tab>> = { emptyList() }, shaved: () -> Int = { 0 }) {
     val ink = rememberInk(tint)
     val letters = rememberTextMeasurer()
-    Canvas(modifier) { machine(medium, tint, ink, letters, turns(), along(), level(), hearing, slip()) }
+    Canvas(modifier) { machine(medium, tint, ink, letters, turns(), along(), level(), hearing, slip(), shaved()) }
 }
 
 private val LABEL by lazy { Morph(MaterialShapes.Cookie9Sided, MaterialShapes.Cookie9Sided) }
 
 /** The machine as large as fits, in the middle. */
-internal fun DrawScope.machine(medium: Medium, tint: Tint, ink: Ink, letters: TextMeasurer, turns: Float, along: Float, level: Float, hearing: Boolean, slip: List<Pair<Float, Tab>> = emptyList()) {
+internal fun DrawScope.machine(medium: Medium, tint: Tint, ink: Ink, letters: TextMeasurer, turns: Float, along: Float, level: Float, hearing: Boolean, slip: List<Pair<Float, Tab>> = emptyList(), shaved: Int = 0) {
     val k = minOf(size.width / W, size.height / H)
     translate((size.width - W * k) / 2, (size.height - H * k) / 2) {
         scale(k, k, Offset.Zero) {
@@ -92,7 +92,7 @@ internal fun DrawScope.machine(medium: Medium, tint: Tint, ink: Ink, letters: Te
                 Machine.TINFOIL -> tinfoil(ink, medium, turns, a, l, hearing)
                 Machine.VOICEWRITER -> voicewriter(ink, tint, letters, turns, a, l, hearing, slip)
                 Machine.DISC -> disc(ink, medium, tint, LABEL, turns, a, l, hearing)
-                else -> cylinder(ink, medium, turns, a, l, hearing)
+                else -> cylinder(ink, medium, turns, a, l, hearing, if (medium.soft) shaved else 0)
             }
         }
     }
@@ -186,7 +186,7 @@ private fun DrawScope.tinfoil(ink: Ink, medium: Medium, turns: Float, along: Flo
     waves(ink.wave, mouth, 90f, 52f, turns, level, hearing)
 }
 
-private fun DrawScope.cylinder(ink: Ink, medium: Medium, turns: Float, along: Float, level: Float, hearing: Boolean) {
+private fun DrawScope.cylinder(ink: Ink, medium: Medium, turns: Float, along: Float, level: Float, hearing: Boolean, shaved: Int) {
     val inside = medium == Medium.BLUE_AMBEROL
     val office = medium.machine == Machine.OFFICE
     val top = if (inside) 116f else 150f
@@ -217,10 +217,12 @@ private fun DrawScope.cylinder(ink: Ink, medium: Medium, turns: Float, along: Fl
     for (x in listOf(56f, 204f)) box(ink.metalDark, x, y - 6, 12f, top - y - 2, 3f)
     drawLine(ink.metalDark, Offset(50f, y), Offset(226f, y), 7f, StrokeCap.Round)
     val at = 82 + 108 * along
-    drum(74f, y, 124f, 27f, medium.surface, turns, at)
+    // Every shave takes a little of the wax, and the needle reaches further down.
+    val thin = shaved * 0.9f
+    drum(74f, y, 124f, 27f - thin, medium.surface, turns, at)
     box(ink.metalDark, 200f, y - 13, 7f, 26f, 2f)
     drawLine(ink.metalDark, Offset(54f, y - 37), Offset(218f, y - 37), 4.5f, StrokeCap.Round)
-    val bob = level * 1.5f
+    val bob = level * 1.5f + thin
     if (office) {
         val cup = Offset(278f, 128f)
         val tube = Path().apply { moveTo(at, y - 42); cubicTo(at + 10, y - 96, 236f, 10f, 262f, 62f); cubicTo(276f, 92f, 274f, 104f, cup.x, cup.y - 14) }

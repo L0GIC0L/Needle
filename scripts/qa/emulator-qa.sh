@@ -162,6 +162,19 @@ tap "C  Correction"
 scroll_to "Correction at" --contains
 expect "Correction at" --contains && shot 05-marked
 
+# Wax is shaved smooth and recorded on again, under the same name. The page goes up by itself to the button that stops it.
+# Leaving the app would stop it too, but Android takes its time to tell an app that it is out of sight.
+scroll_to "Brown wax"
+tap "Brown wax"
+scroll_to "Shave"
+tap "Shave"
+sleep 4; picture 05-shaving
+tap_at Stop "$RECORD"
+expect "Record"
+# The ideas below are then tried from a recorder that was left further down.
+scroll_to "Shaved once"
+expect "Shaved once" && shot 05-shaved
+
 tap "History"
 expect "Announced" && shot 06-history
 tap "Announced" && shot 07-history-open

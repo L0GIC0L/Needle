@@ -151,6 +151,30 @@ class PhonographModelTest {
         assertEquals(4, m.recordings.size)
     }
 
+    @Test fun waxIsShavedAndRecordedOnAgain() = test { m ->
+        m.pick(Medium.BROWN_WAX); advanceUntilIdle()
+        val old = m.current!!
+        m.shave(); advanceUntilIdle()
+        val new = m.current!!
+        assertEquals(old.name, new.name); assertEquals(1, new.shaved); assertEquals(180.0, new.seconds, 1e-6); assertEquals(4, m.recordings.size)
+        m.messages.first().undo!!(); advanceUntilIdle()
+        assertEquals(old.id, m.current?.id); assertEquals(0, m.current!!.shaved); assertEquals(old.seconds, m.current!!.seconds, 1e-9)
+        m.settleDeletes(); advanceUntilIdle()
+        assertEquals("no sound is left over", 4, File(folder.root, "shelf").listFiles()!!.count { it.extension in setOf("wav", "aside") })
+        // Thinner every time, until there is no more to take off.
+        repeat(12) { m.shave(); advanceUntilIdle(); m.settleDeletes(); advanceUntilIdle() }
+        assertEquals(10, m.current!!.shaved)
+        assertEquals(m.recordings, model().also { advanceUntilIdle() }.recordings)
+    }
+
+    @Test fun whatIsNotSoftOrNotRecordedIsNotShaved() = test { m ->
+        m.pick(Medium.GOLD_MOULDED); val id = m.current!!.id
+        m.shave(); advanceUntilIdle(); assertEquals(id, m.current!!.id)
+        m.pick(Medium.EDIPHONE); ear.broken = true
+        m.shave(); advanceUntilIdle()
+        assertEquals("nothing is lost without a new sound", id, m.current!!.id); assertEquals(0, m.shaved)
+    }
+
     @Test fun trimmingIsUndoneWithTheNewName() = test { m ->
         val old = m.current!!
         m.trim(old, 1.0, 3.0); advanceUntilIdle()
