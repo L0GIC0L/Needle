@@ -162,8 +162,8 @@ tap "C  Correction"
 scroll_to "Correction at" --contains
 expect "Correction at" --contains && shot 05-marked
 
-# Wax is shaved smooth and recorded on again, under the same name. The button to stop may be out of sight by then, and
-# the app stops by itself when it is left.
+# Wax is shaved smooth and recorded on again, under the same name. A turning machine cannot be read, so the
+# app is left, which stops it. The ideas below are then tried from a recorder that was left further down.
 scroll_to "Brown wax"
 tap "Brown wax"
 scroll_to "Shave"

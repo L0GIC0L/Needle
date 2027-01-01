@@ -144,11 +144,15 @@ import kotlin.math.roundToInt
 fun StudioScreen(app: PhonographModel) {
     val room = LocalRoom.current
     val fold = currentFold()
+    val scroll = rememberScrollState()
+    // The words to say and the button to stop are further up than where an idea or the shaving was asked for.
+    val upThere = app.idea != null || app.doing == Doing.RECORDING && app.shaved > 0
+    LaunchedEffect(upThere) { if (upThere) scroll.animateScrollTo(0) }
     Box(Modifier.fillMaxSize()) {
         MovingBackdrop(app.prefs.backdrop, Modifier.fillMaxSize())
         val inside = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
         when (room) {
-            Room.PHONE -> Column(inside.verticalScroll(rememberScrollState()).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Room.PHONE -> Column(inside.verticalScroll(scroll).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Header(app)
                 Media(app)
                 Stand(app, Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(256.dp))
@@ -160,7 +164,7 @@ fun StudioScreen(app: PhonographModel) {
                     Column(Modifier.weight(0.7f).fillMaxHeight(), verticalArrangement = Arrangement.Center) { Header(app) }
                     Stand(app, Modifier.weight(1f).fillMaxHeight().padding(end = 16.dp, top = 8.dp))
                 }
-            }, second = { m -> Column(m.verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Media(app); Controls(app); About(app) } })
+            }, second = { m -> Column(m.verticalScroll(scroll).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Media(app); Controls(app); About(app) } })
             else -> HingeSplit(vertical = true, fold.hinge, inside, first = { m ->
                 Column(m.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Header(app)
@@ -168,7 +172,7 @@ fun StudioScreen(app: PhonographModel) {
                     // Held sideways a phone has no height for it here.
                     if (room != Room.RAIL) GrooveCard(app, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp))
                 }
-            }, second = { m -> Column(m.verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Media(app); Controls(app, groove = room == Room.RAIL); About(app) } })
+            }, second = { m -> Column(m.verticalScroll(scroll).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Media(app); Controls(app, groove = room == Room.RAIL); About(app) } })
         }
     }
 }

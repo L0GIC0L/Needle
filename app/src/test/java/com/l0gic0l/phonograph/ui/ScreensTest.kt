@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -107,6 +108,12 @@ class ScreensTest {
     }
 
     @Test fun historyDiscs() { start(); tab("History"); compose.onNodeWithText("Discs").performScrollTo().performClick(); compose.waitForIdle(); shot("history_discs") }
+    @Test fun anIdeaIsInSightWhereverThePageWasLeft() {
+        start(); compose.onNodeWithText("Lasted").performScrollTo(); compose.waitForIdle()
+        tab("Ideas"); app.tryIdea(ideas[0]); tab("Recorder"); compose.waitForIdle()
+        compose.onNodeWithText("Dear sir", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Edison Voicewriter V.P.").assertIsDisplayed()
+    }
     @Test fun ideasPage() {
         start(); tab("Ideas"); shot("ideas")
         compose.onNodeWithText("Try it on Voicewriter").performClick(); compose.waitForIdle()
