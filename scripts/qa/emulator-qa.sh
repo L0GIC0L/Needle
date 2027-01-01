@@ -227,7 +227,8 @@ sleep 4
 tap "Bring back a backup"
 # Android's window for files lies over the app, and may still be moving at the first tap.
 for _ in 1 2 3; do
-  tap "Needle 2" --contains; sleep 2
+  # The whole name, as the button beside it that only shows the file has it as well.
+  tap "Needle $(adb shell date +%F | tr -d '\r').zip"; sleep 2
   adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity" | grep -q documentsui || break
 done
 adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity" | grep -q documentsui && { fail "the window for files does not take the backup"; back; back; }
